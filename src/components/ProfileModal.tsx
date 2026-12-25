@@ -3,6 +3,9 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Profile } from '@/lib/social';
 
 interface ProfileModalProps {
+  highlights?: Record<string,string>;
+  published?: Record<string,string>;
+  onPublish: (items:Record<string,string>)=>Promise<void>;
   profile: Profile;
   email: string;
   onClose: () => void;
@@ -14,7 +17,10 @@ function profileInitial(username: string): string {
   return Array.from(username.trim())[0]?.toUpperCase() || 'G';
 }
 
-export function ProfileModal({ profile, email, onClose, onSignOut, onSave }: ProfileModalProps) {
+export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highlights,published,onPublish }: ProfileModalProps) {
+  const [visible,setVisible]=useState(Object.keys(published??{}));
+  const [touched,setTouched]=useState(false);
+  useEffect(()=>{if(!touched) setVisible(Object.keys(published??{}));},[published,touched]);
   const [username, setUsername] = useState(profile.username);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
@@ -64,6 +70,7 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave }: Pro
     setError('');
     try {
       await onSave(trimmedName, avatarFile ?? undefined, removeAvatar);
+      if(highlights && touched) await onPublish(Object.fromEntries(Object.entries(highlights).filter(([k,v])=>visible.includes(k)&&v)));
       onClose();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'プロフィールを保存できませんでした');
@@ -165,6 +172,16 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave }: Pro
             </div>
           </div>
 
+          {highlights && <fieldset>
+            <legend className="font-semibold">プロフィールに公開する成長記録</legend>
+            <p className="text-sm text-muted">選んだ項目の現在の値をログイン中のユーザーに公開します。</p>
+            {Object.entries(highlights).map(([key,value])=><label className="flex min-h-12 items-center gap-3 border-b border-divider py-2" key={key}>
+              <input type="checkbox" className="size-5 shrink-0 accent-emerald-400" checked={visible.includes(key)} disabled={!value&&!visible.includes(key)}
+                onChange={e=>{setTouched(true);setVisible(e.target.checked?[...visible,key]:visible.filter(k=>k!==key));}}/>
+              <span>{key}<small className="block text-secondary">{value||'未登録'}</small></span>
+            </label>)}
+            {visible.length>0 && <button type="button" onClick={()=>setTouched(true)} className="min-h-11 text-sm text-accent">{touched?'保存時に公開内容を更新':'公開内容を最新に更新'}</button>}
+          </fieldset>}
           {error && (
             <p className="rounded-lg border border-red-950 bg-red-950/30 px-3 py-2 text-sm font-bold text-red-300" role="alert">
               {error}

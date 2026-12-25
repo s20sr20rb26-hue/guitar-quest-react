@@ -16,6 +16,7 @@ import {
 import { SongArtwork } from '@/components/SongArtwork';
 import { Avatar } from '@/components/Avatar';
 import { PracticeCard } from '@/components/PracticeCard';
+import { PublicGrowth, UnlockCard } from '@/components/GrowthProfile';
 import type { PracticeTarget } from '@/lib/quest';
 import { searchItunesSongs, type ItunesTrack } from '@/lib/itunes';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -330,7 +331,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
     return (
       <>
         <div className="post-author">
-          <Avatar username={post.username} url={post.avatarUrl} />
+          <PublicGrowth post={post}/>
           <div className="post-byline">
             <span className="post-name" title={post.username}>{post.username}</span>
             {post.userId === currentUserId && <span className="post-self">あなた</span>}
@@ -338,7 +339,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
           </div>
         </div>
 
-        {body?.trim() && <p className="post-body">{body}</p>}
+        {post.kind==='note' && body.startsWith('SKILL UNLOCKED\n')?<UnlockCard lines={body.split('\n').slice(1)}/>:body?.trim() && <p className="post-body">{body}</p>}
         {post.kind === 'practice' && <PracticeCard post={post} />}
 
         <div className="post-actions">

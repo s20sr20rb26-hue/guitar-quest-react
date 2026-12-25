@@ -1,6 +1,5 @@
 import type { Song } from '@/types';
 import { DEFAULT_SKILL_LEVELS as GENERATED_SKILL_LEVELS, parseSkillNames } from '@/data/skills';
-import { INITIAL_SONGS } from '@/data/songs';
 
 export interface SkillProgress {
   skill: string;
@@ -8,6 +7,11 @@ export interface SkillProgress {
 }
 
 export interface PracticeSession {
+  section?: string;
+  part?: string;
+  codes?: string[];
+  shared?: boolean;
+  cloud?: boolean;
   id: string;
   date: string;
   songNo: number;
@@ -23,6 +27,7 @@ export interface PracticeSession {
 }
 
 export interface PracticeTarget {
+  edit?: PracticeSession;
   songNo: number;
   songName: string;
   artist: string;
@@ -52,6 +57,7 @@ export interface LivePlan {
 }
 
 export interface QuestState {
+  recentQuests?: number[];
   completedSongNos: number[];
   currentGoal: string | null;
   favoriteRoutes: string[];
@@ -111,43 +117,37 @@ function makeInitialLivePlan(): LivePlan {
   return createLivePlan('次のライブ');
 }
 
-function normalizeSkillLevels(
-  storedLevels: Record<string, number> | undefined,
-  removeLegacyBaseline: boolean,
-  completedSongNos: number[]
-): Record<string, number> {
-  const levels = { ...DEFAULT_SKILL_LEVELS };
-
-  for (const [skill, level] of Object.entries(storedLevels ?? {})) {
-    if (Object.prototype.hasOwnProperty.call(levels, skill) && Number.isFinite(level)) {
-      levels[skill] = Math.max(0, level);
-    }
-  }
-
-  if (removeLegacyBaseline) {
-    levels['ピッキング'] = Math.max(0, (levels['ピッキング'] ?? 0) - 1);
-    levels['8ビート'] = Math.max(0, (levels['8ビート'] ?? 0) - 1);
-  }
-
-  const completed = new Set(completedSongNos);
-  const earnedLevels: Record<string, number> = {};
-  for (const song of INITIAL_SONGS) {
-    if (!completed.has(song.No)) continue;
-    for (const skill of getAcquiredSkills(song)) {
-      if (!Object.prototype.hasOwnProperty.call(levels, skill)) continue;
-      earnedLevels[skill] = (earnedLevels[skill] ?? 0) + 1;
-    }
-  }
-
-  for (const [skill, level] of Object.entries(earnedLevels)) {
-    levels[skill] = Math.max(levels[skill] ?? 0, level);
-  }
-  return levels;
+export function legacyAvailable(userId: string) {
+  try {
+    return Boolean(localStorage.getItem(STORAGE_KEY) && !localStorage.getItem(STORAGE_KEY+':owner') &&
+      !localStorage.getItem(STORAGE_KEY+':'+userId+':reviewed'));
+  } catch { return false; }
 }
 
-export function loadState(): QuestState {
+export function claimLegacy(userId:string, accept:boolean) {
+  if (!legacyAvailable(userId)) return loadState(userId);
+  const saved=loadState(userId);
+  if (!accept) {
+    localStorage.setItem(STORAGE_KEY+':'+userId+':reviewed','1');
+    return saved;
+  }
+  const old=loadState();
+  const merged={...old,
+    completedSongNos:[...new Set([...old.completedSongNos,...saved.completedSongNos])],
+    sessions:[...saved.sessions,...old.sessions.filter(s=>!saved.sessions.some(t=>t.id===s.id))],
+    livePlans:[...old.livePlans,...saved.livePlans.filter(p=>!old.livePlans.some(t=>t.id===p.id) && (p.title!=='次のライブ'||p.externalSongs.length||p.songNos.length||p.date))],
+    weeklySongNo:saved.weeklySongNo??old.weeklySongNo, weekStartedAt:saved.weekStartedAt??old.weekStartedAt,
+    favoriteRoutes:saved.favoriteRoutes.length?saved.favoriteRoutes:old.favoriteRoutes,
+    skillLevels:Object.fromEntries([...new Set([...Object.keys(old.skillLevels),...Object.keys(saved.skillLevels)])]
+      .map(name=>[name,Math.max(saved.skillLevels[name]??0,old.skillLevels[name]??0)]))};
+  localStorage.setItem(STORAGE_KEY+':'+userId,JSON.stringify(merged));
+  localStorage.setItem(STORAGE_KEY+':owner',userId);
+  return merged;
+}
+
+export function loadState(userId?: string): QuestState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(userId ? STORAGE_KEY+':'+userId : STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoredQuestState;
       const livePlans = Array.isArray(parsed.livePlans) && parsed.livePlans.length > 0
@@ -161,17 +161,14 @@ export function loadState(): QuestState {
       );
 
       return {
+        recentQuests: parsed.recentQuests ?? [],
         completedSongNos: parsed.completedSongNos ?? [],
         currentGoal: parsed.currentGoal ?? null,
         favoriteRoutes: parsed.favoriteRoutes ?? [],
         weeklySongNo: parsed.weeklySongNo ?? null,
         weekStartedAt: parsed.weekStartedAt ?? null,
         sessions: parsed.sessions ?? [],
-        skillLevels: normalizeSkillLevels(
-          parsed.skillLevels,
-          parsed.skillBaselineRemoved !== true,
-          parsed.completedSongNos ?? []
-        ),
+        skillLevels: { ...DEFAULT_SKILL_LEVELS, ...parsed.skillLevels },
         skillBaselineRemoved: true,
         livePlans,
         activeLivePlanId: savedActiveLive?.id ?? availableLive?.id ?? null,
@@ -196,9 +193,9 @@ export function loadState(): QuestState {
   };
 }
 
-export function saveState(state: QuestState): void {
+export function saveState(state: QuestState, userId: string): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY+':'+userId, JSON.stringify(state));
   } catch {
     // ignore
   }

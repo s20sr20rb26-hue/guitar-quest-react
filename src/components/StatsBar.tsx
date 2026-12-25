@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { Song } from '@/types';
+import type { Growth } from '@/lib/growth';
 import type { QuestState } from '@/lib/quest';
 import { canPlaySong, getAcquiredSkills } from '@/lib/quest';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@/lib/appHistory';
 
 interface StatsBarProps {
+  growth:Growth|null;
   songs: Song[];
   state: QuestState;
   onSkillViewChange: (open: boolean) => void;
@@ -35,7 +37,7 @@ function getSkillLevelLabel(level: number) {
   return '入門';
 }
 
-export function StatsBar({ songs, state, onSkillViewChange }: StatsBarProps) {
+export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarProps) {
   const [openList, setOpenList] = useState<SongListKey | null>(null);
   const [skillPageOpen, setSkillPageOpen] = useState(
     () => getAppHistoryState().guitarQuestView === 'record-skills',
@@ -45,11 +47,13 @@ export function StatsBar({ songs, state, onSkillViewChange }: StatsBarProps) {
   const completedSongs = songs.filter((song) => completedNos.has(song.No));
   const playableSongs = songs.filter((song) => canPlaySong(song, state.skillLevels).ok);
   const learnedSkills = Object.entries(state.skillLevels)
-    .filter(([, level]) => level > 0)
+    .filter(([skill, level]) => level > 0 && (!growth||growth.skills.some(k=>k.name===skill&&k.category==='演奏技術')))
     .map(([skill, level]) => ({
       skill,
       level,
-      relatedSongs: completedSongs.filter((song) => getAcquiredSkills(song).includes(skill)),
+      relatedSongs: growth?songs.filter(song=>growth.ratings.some(r=>r.song_id===song.No && r.stage>=3 &&
+        r.technical_level && growth.skills.some(k=>k.name===skill && k.code===r.code))):
+        completedSongs.filter((song) => getAcquiredSkills(song).includes(skill)),
     }))
     .sort(
       (a, b) =>
@@ -121,13 +125,13 @@ export function StatsBar({ songs, state, onSkillViewChange }: StatsBarProps) {
           <div className="py-16 text-center">
             <BadgeCheck className="mx-auto h-9 w-9 text-zinc-800" />
             <p className="mt-4 text-base font-black text-zinc-400">身についたスキルはまだありません</p>
-            <p className="mt-2 text-sm text-zinc-600">曲を習得すると、ここに追加されます</p>
+            <p className="mt-2 text-sm text-muted">{growth?'主・習得スキルを原速で弾けると、ここに追加されます':'曲を習得すると、ここに追加されます'}</p>
           </div>
         ) : (
           <div className="divide-y divide-zinc-900">
             {learnedSkills.map(({ skill, level, relatedSongs }) => {
               const selected = selectedSkill === skill;
-              const displayLevel = Math.min(level, 4);
+              const displayLevel = Math.min(level,growth?8:4);
 
               return (
                 <article key={skill}>
@@ -145,7 +149,7 @@ export function StatsBar({ songs, state, onSkillViewChange }: StatsBarProps) {
                         </span>
                       </div>
                       <div className="mt-2 flex max-w-52 gap-1" aria-label={'レベル' + level}>
-                        {[1, 2, 3, 4].map((step) => (
+                        {Array.from({length:growth?8:4},(_,i)=>i+1).map((step) => (
                           <span
                             key={step}
                             className={
@@ -159,7 +163,7 @@ export function StatsBar({ songs, state, onSkillViewChange }: StatsBarProps) {
                     <div className="flex shrink-0 items-center gap-3">
                       <div className="text-right">
                         <p className="text-sm font-black text-emerald-400">Lv.{level}</p>
-                        <p className="mt-0.5 text-[11px] font-bold text-zinc-600">{getSkillLevelLabel(level)}</p>
+                        <p className="mt-0.5 text-xs text-muted">{growth?'推定':getSkillLevelLabel(level)}</p>
                       </div>
                       <ChevronRight
                         className={
@@ -304,7 +308,7 @@ export function StatsBar({ songs, state, onSkillViewChange }: StatsBarProps) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-base font-black text-slate-100">身についたスキル</span>
-          <span className="mt-0.5 block text-sm text-slate-500">習得した技術と関連曲を確認</span>
+          <span className="mt-0.5 block text-sm text-secondary">技術と関連曲を確認</span>
         </span>
         <span className="shrink-0 text-right">
           <span className="block text-lg font-black text-emerald-400">{learnedSkills.length}</span>

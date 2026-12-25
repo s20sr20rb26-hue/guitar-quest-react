@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { CalendarDays, Download, Guitar, History, Library, ListMusic, MoreVertical, RefreshCw, Share2, Sparkles, X } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import type { Session } from '@supabase/supabase-js';
@@ -7,7 +7,7 @@ import { INITIAL_SONGS } from '@/data/songs';
 import {
   loadState,
   saveState,
-  getAcquiredSkills,
+  legacyAvailable, claimLegacy,
   getServiceFromUrl,
   createLivePlan,
   DEFAULT_SKILL_LEVELS,
@@ -18,7 +18,10 @@ import {
   type PracticeTarget,
 } from '@/lib/quest';
 import { StatsBar } from '@/components/StatsBar';
-import { QuestTab } from '@/components/QuestTab';
+import { QuestHub } from '@/components/QuestHub';
+import { useGrowth } from '@/lib/useGrowth';
+import { catalog, toSession, resolveSong, profileItems, type PracticeDetails } from '@/lib/growth';
+import { ShareGrowth } from '@/components/GrowthProfile';
 import { CoursesTab } from '@/components/CoursesTab';
 import { HistoryTab } from '@/components/HistoryTab';
 import { LogSessionModal } from '@/components/LogSessionModal';
@@ -45,8 +48,6 @@ import {
   type Profile,
 } from '@/lib/social';
 
-const SONGS: Song[] = INITIAL_SONGS;
-
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
@@ -55,10 +56,26 @@ interface BeforeInstallPromptEvent extends Event {
 type NavigatorWithStandalone = Navigator & { standalone?: boolean };
 
 function App() {
-  const [state, setState] = useState<QuestState>(() => loadState());
+  const [local, setState] = useState<QuestState>(() => loadState('signed-out'));
+  const [owner,setOwner]=useState('');
+  const [legacy,setLegacy]=useState(false);
+  const [celebrate,setCelebrate]=useState<string[]>([]);
   const [tab, setTab] = useState<AppTab>('timeline');
   const [logTarget, setLogTarget] = useState<PracticeTarget | null>(null);
   const [authSession, setAuthSession] = useState<Session | null>(null);
+  const uid=authSession?.user.id;
+  const {growth,failed,reload,mutate}=useGrowth(uid);
+  const SONGS=useMemo(()=>growth?catalog(growth):INITIAL_SONGS,[growth]);
+  const state=useMemo(()=>{
+    if(!growth) return local;
+    const cloud=growth.history.map(toSession);
+    const ids=new Set(cloud.map(s=>s.id));
+    return {...local,sessions:[...cloud,...local.sessions.filter(s=>!ids.has(s.id))],
+      // Previous manual points stay in local storage. Never convert them to XP.
+      skillLevels:Object.fromEntries(growth.skills.map(k=>[k.name,
+        k.category==='演奏技術'?growth.stats[k.code]?.skill_level??0:
+          Number(growth.ratings.some(r=>r.code===k.code && r.stage>=(k.category==='スタイル'?1:3)))]))};
+  },[growth,local]);
   const [authLoading, setAuthLoading] = useState(true);
   const [authNotice, setAuthNotice] = useState('');
   const [passwordRecovery, setPasswordRecovery] = useState(false);
@@ -77,9 +94,20 @@ function App() {
     (plan) => plan.id === state.activeLivePlanId && !plan.archivedAt
   ) ?? null;
 
+  useEffect(()=>{
+    setOwner(uid??'');
+    if(uid) setState(loadState(uid));
+    setLegacy(Boolean(uid && legacyAvailable(uid)));
+    setLogTarget(null);
+    setCelebrate([]);
+    setShowProfileEditor(false);
+    setProfile(null);
+    setTab('timeline');
+    setShareNotice('');
+  },[uid]);
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    if(uid && owner===uid) saveState(local,uid);
+  }, [local,uid,owner]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -87,6 +115,7 @@ function App() {
       const historyTarget = historyState.practiceTarget;
       if (
         historyState.guitarQuestView === 'practice-log'
+        && historyState.owner===uid && !(historyTarget as PracticeTarget)?.edit
         && historyTarget
         && typeof historyTarget === 'object'
         && typeof (historyTarget as PracticeTarget).songName === 'string'
@@ -99,7 +128,7 @@ function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [uid]);
 
   useEffect(() => {
     let mounted = true;
@@ -237,17 +266,10 @@ function App() {
         completed.delete(songNo);
       } else {
         completed.add(songNo);
-        const song = SONGS.find((s) => s.No === songNo);
-        if (song) {
-          const acquired = getAcquiredSkills(song);
-          const skillLevels = { ...prev.skillLevels };
-          for (const skill of acquired) {
-            skillLevels[skill] = (skillLevels[skill] ?? 0) + 1;
-          }
-          return { ...prev, completedSongNos: [...completed], skillLevels };
-        }
       }
-      return { ...prev, completedSongNos: [...completed] };
+      const recent=(prev.recentQuests??[]).filter(no=>no!==songNo);
+      if(completed.has(songNo) && prev.weeklySongNo===songNo) recent.unshift(songNo);
+      return { ...prev, completedSongNos: [...completed], recentQuests:recent.slice(0,3) };
     });
   }, []);
 
@@ -383,9 +405,9 @@ function App() {
   }, []);
 
   const openPracticeLog = useCallback((target: PracticeTarget) => {
-    pushAppHistoryView('practice-log', { practiceTarget: target });
+    pushAppHistoryView('practice-log', { practiceTarget:target.edit?null:target, owner:uid });
     setLogTarget(target);
-  }, []);
+  }, [uid]);
 
   const closePracticeLog = useCallback(() => {
     setLogTarget(null);
@@ -407,9 +429,9 @@ function App() {
   }, [openPracticeLog]);
 
   const logTimelineSong = useCallback((target: PracticeTarget) => {
-    replaceAppHistoryView('practice-log', { practiceTarget: target });
+    replaceAppHistoryView('practice-log', { practiceTarget: target, owner:uid });
     setLogTarget(target);
-  }, []);
+  }, [uid]);
 
   const logLiveSession = useCallback((plan: LivePlan) => {
     openPracticeLog({
@@ -421,17 +443,19 @@ function App() {
   }, [openPracticeLog]);
 
   const saveSession = useCallback(
-    (durationMin: number, memo: string, rating: number, focus: string, practiceDate: string) => {
+    async (durationMin: number, memo: string, rating: number, focus: string, practiceDate: string,
+      details:PracticeDetails,changes:Record<string,number>,id:string) => {
       if (!logTarget || !authSession) return;
       const target = logTarget;
-      const now = new Date();
+      const now = target.edit?new Date(target.edit.date):new Date();
       const [year, month, day] = practiceDate.split('-').map(Number);
       const selectedDate = new Date(year, month - 1, day, now.getHours(), now.getMinutes());
       const recordedAt = Number.isNaN(selectedDate.getTime()) ? now : selectedDate;
       const session: PracticeSession = {
-        id: crypto.randomUUID(),
+        ...details,
+        id,
         date: recordedAt.toISOString(),
-        songNo: target.songNo,
+        songNo: target.songNo || (target.livePlanId || target.edit ? 0 : resolveSong(SONGS,target.songName,target.artist)),
         songName: target.songName,
         artist: target.artist,
         artworkUrl: target.artworkUrl,
@@ -442,8 +466,28 @@ function App() {
         rating,
         focus,
       };
-      setState((prev) => ({ ...prev, sessions: [session, ...prev.sessions] }));
+      if(growth){
+        const updated=await mutate('gq_log',{entry:session,stages:changes,editing:Boolean(target.edit)});
+        closePracticeLog();
+        if(details.shared) setTimelineRefreshToken(v=>v+1);
+        const changesText=(updated?.skills??[]).flatMap(k=>{
+          const after=updated?.stats[k.code], before=growth.stats[k.code];
+          if(!Object.hasOwnProperty.call(changes,k.code)) return [];
+          const xp=(after?.total_xp??0)-(before?.total_xp??0);
+          const level=after?.skill_level??0, old=before?.skill_level??0;
+          return xp>0||level>old?[k.name+(level>old?'  Lv.'+old+' → Lv.'+level:'')+(xp>0?'  +'+xp+' XP':'')]:[];
+        });
+        setCelebrate(changesText);
+        if(!changesText.length) setShareNotice(!updated?'保存済み。集計を再読み込みしてください':details.shared?'練習記録を共有しました':'練習記録を非公開で保存しました');
+        return;
+      }
+      if(target.edit) throw new Error('再接続してください');
+      setState((prev) => prev.sessions.some(p=>p.id===id)?prev:{ ...prev, sessions: [session, ...prev.sessions] });
       closePracticeLog();
+      if(!details.shared){
+        setShareNotice('この端末に非公開で保存しました');
+        return;
+      }
 
       void createPracticePost({
         id: session.id,
@@ -465,10 +509,15 @@ function App() {
           setShareNotice('記録は保存しましたが、タイムラインへの共有に失敗しました');
         });
     },
-    [authSession, closePracticeLog, logTarget]
+    [authSession, closePracticeLog, logTarget,growth,mutate,SONGS]
   );
 
   const deleteSession = useCallback((id: string) => {
+    if(growth?.history.some(p=>p.id===id)){
+      void mutate('gq_remove',{sid:id}).then(()=>setTimelineRefreshToken(v=>v+1))
+        .catch(()=>setShareNotice('削除に失敗しました'));
+      return;
+    }
     setState((prev) => ({
       ...prev,
       sessions: prev.sessions.filter((s) => s.id !== id),
@@ -480,7 +529,7 @@ function App() {
         setShareNotice('端末の記録は削除しましたが、共有記録の削除に失敗しました');
       });
     }
-  }, [authSession]);
+  }, [authSession,growth,mutate]);
 
   const updateSkill = useCallback((skill: string, level: number) => {
     setState((prev) => ({
@@ -514,6 +563,9 @@ function App() {
   }
 
   if (!authSession) return <AuthScreen initialError={authNotice} />;
+  if(owner!==uid) return null;
+  const selectedLog=logTarget && !logTarget.songNo && !logTarget.livePlanId && !logTarget.edit
+    ? {...logTarget,songNo:resolveSong(SONGS,logTarget.songName,logTarget.artist)}:logTarget;
 
   const displayName = profile?.username || String(authSession.user.user_metadata.username || authSession.user.email?.split('@')[0] || 'ギタリスト');
   const navItems = tabs.map(({ key, label, icon: Icon }) => (
@@ -574,9 +626,18 @@ function App() {
         )}
 
         <main className={tab === 'timeline' ? 'timeline-main' : 'mx-auto max-w-6xl px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-10'}>
+          {legacy && !focusedViewOpen && <section className="growth mx-auto mb-3 max-w-xl bg-surface p-4">
+            <h3>この端末の旧データを引き継ぎますか？</h3>
+            <p className="my-2 text-sm text-secondary">以前の記録とクエストが自分のものなら、{displayName} の端末データに追加できます。自動投稿はありません。</p>
+            <div className="g-options">{[true,false].map(accept=><button key={String(accept)} onClick={()=>{
+              try {setState(claimLegacy(owner,accept));setLegacy(false);} catch {setShareNotice('引き継ぎに失敗しました');}
+            }}>{accept?'自分のデータを引き継ぐ':'引き継がない'}</button>)}</div>
+          </section>}
+          {failed && (tab==='quest'||tab==='history') && <div className="growth mx-auto mb-3 max-w-xl flex items-center gap-2 text-sm text-secondary" role="status">スキル情報を取得できませんでした。
+            <button className="g-control" onClick={()=>void reload()}>再試行</button></div>}
           {tab === 'history' && (
             <div className="mb-4 sm:mb-5">
-              <StatsBar songs={SONGS} state={state} onSkillViewChange={setRecordSkillViewOpen} />
+              <StatsBar songs={SONGS} state={state} growth={growth} onSkillViewChange={setRecordSkillViewOpen} />
             </div>
           )}
 
@@ -591,7 +652,9 @@ function App() {
           )}
 
           {tab === 'quest' && (
-            <QuestTab
+            <QuestHub
+              growth={growth}
+              manage={async(action,payload)=>{await mutate('gq_manage',{action,payload});}}
               songs={SONGS}
               state={state}
               onToggleComplete={toggleComplete}
@@ -626,7 +689,9 @@ function App() {
             />
           )}
           {tab === 'skills' && <SkillsTab state={state} onUpdateSkill={updateSkill} onResetAll={resetAllSkills} />}
-          {tab === 'history' && <HistoryTab state={state} onDeleteSession={deleteSession} />}
+          {tab === 'history' && !recordSkillViewOpen && <HistoryTab state={state} onDeleteSession={deleteSession}
+            names={Object.fromEntries((growth?.skills??[]).map(s=>[s.code,s.name]))}
+            onEdit={p=>openPracticeLog({...p,artist:p.artist??'',edit:p})}/>}
         </main>
       </div>
 
@@ -706,6 +771,13 @@ function App() {
 
       {showProfileEditor && profile && (
         <ProfileModal
+          highlights={growth?profileItems(growth,state,SONGS):undefined}
+          published={growth?.showcase}
+          onPublish={async items=>{
+            const {error}=await supabase.from('gq_showcase').upsert({user_id:uid,items});
+            if(error) throw error;
+            await reload();
+          }}
           profile={profile}
           email={authSession.user.email ?? ''}
           onClose={() => setShowProfileEditor(false)}
@@ -718,7 +790,9 @@ function App() {
         <nav className="bottom-nav" aria-label="メイン">{navItems}</nav>
       )}
 
-      {logTarget && <LogSessionModal song={logTarget} onClose={closePracticeLog} onSave={saveSession} />}
+      {selectedLog && <LogSessionModal growth={growth} song={selectedLog} onClose={closePracticeLog} onSave={saveSession} />}
+      {celebrate.length>0 && <ShareGrowth userId={owner} lines={celebrate} onClose={()=>setCelebrate([])}
+        onShared={()=>{setTimelineRefreshToken(v=>v+1);setShareNotice('成長記録を共有しました');}}/>}
     </div>
   );
 }

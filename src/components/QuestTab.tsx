@@ -6,7 +6,8 @@ import { canPlaySong, getWeekProgress, recommendNextSongs } from '@/lib/quest';
 import { ROUTE_OPTIONS, SKILL_CATEGORIES } from '@/data/songs';
 import { SongCard } from '@/components/SongCard';
 
-interface QuestTabProps {
+export interface QuestTabProps {
+  rank?: (songs:Song[], state:QuestState)=>Song[];
   songs: Song[];
   state: QuestState;
   onToggleComplete: (songNo: number) => void;
@@ -34,6 +35,7 @@ function matchesTechnique(song: Song, option: TechniqueOption): boolean {
 }
 
 export function QuestTab({
+  rank,
   songs,
   state,
   onToggleComplete,
@@ -75,8 +77,8 @@ export function QuestTab({
       currentGoal: selectedGenre,
       favoriteRoutes: [selectedGenre],
     };
-    const ranked = recommendNextSongs(candidates, recommendationState, candidates.length);
-    const playableFirst = [
+    const ranked = rank?rank(candidates,recommendationState):recommendNextSongs(candidates, recommendationState, candidates.length);
+    const playableFirst = rank?ranked:[
       ...ranked.filter((song) => canPlaySong(song, state.skillLevels).ok),
       ...ranked.filter((song) => !canPlaySong(song, state.skillLevels).ok),
     ];
@@ -106,7 +108,7 @@ export function QuestTab({
             <Sparkles className="h-4 w-4" />
             WEEKLY QUEST
           </p>
-          <h2 className="mt-2 text-3xl font-black leading-tight text-white sm:text-5xl">今週の1曲を選ぶ</h2>
+          <h2 className="mt-2 text-xl font-bold leading-tight text-primary">今週の1曲を選ぶ</h2>
         </header>
 
         <section aria-labelledby="technique-question">
@@ -205,14 +207,14 @@ export function QuestTab({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl bg-gradient-to-br from-emerald-500/25 via-zinc-900 to-black p-5 shadow-2xl shadow-black/40 sm:p-7">
+      <section className="rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <p className="mb-2 flex items-center gap-2 text-xs font-black text-emerald-300">
               <Sparkles className="h-4 w-4" />
               WEEKLY QUEST
             </p>
-            <h2 className="text-3xl font-black leading-tight text-white sm:text-5xl">今週の1曲</h2>
+            <h2 className="text-xl font-bold leading-tight text-primary">今週の1曲</h2>
             <p className="mt-2 text-sm font-bold text-zinc-400">
               {weeklySong.推奨ルート} ・ {weeklySong.主スキル}
             </p>

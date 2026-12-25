@@ -1,10 +1,12 @@
-import { BarChart3, CalendarDays, Clock3, Guitar, MessageSquare, Star, Trash2 } from 'lucide-react';
+import { BarChart3, CalendarDays, Clock3, Guitar, MessageSquare, Star, Trash2, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { SongArtwork } from '@/components/SongArtwork';
 import { INITIAL_SONGS } from '@/data/songs';
 import type { PracticeSession, QuestState } from '@/lib/quest';
 
 interface HistoryTabProps {
+  onEdit:(session:PracticeSession)=>void;
+  names:Record<string,string>;
   state: QuestState;
   onDeleteSession: (id: string) => void;
 }
@@ -30,7 +32,7 @@ function formatGroupDate(key: string, todayKey: string): string {
   return `${date.getMonth() + 1}月${date.getDate()}日（${weekdays[date.getDay()]}）`;
 }
 
-export function HistoryTab({ state, onDeleteSession }: HistoryTabProps) {
+export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabProps) {
   const [deleteTarget, setDeleteTarget] = useState<PracticeSession | null>(null);
   const sessions = [...state.sessions].sort((a, b) => b.date.localeCompare(a.date));
   const externalSongsById = new Map(
@@ -196,6 +198,10 @@ export function HistoryTab({ state, onDeleteSession }: HistoryTabProps) {
                                 </span>
                               </div>
 
+                              {session.cloud && <div className="mt-2 flex flex-wrap items-center gap-1 text-sm text-secondary">
+                                {[session.section,session.part,...(session.codes??[]).map(c=>names[c]),session.shared?'共有済み':'非公開'].filter(Boolean).join(' / ')}
+                                <button aria-label={session.songName+'の記録を編集'} title="記録を編集" className="app-action" onClick={()=>onEdit(session)}><Pencil size={17}/></button>
+                              </div>}
                               {session.memo && (
                                 <div className="mt-3 flex items-start gap-2 border-t border-zinc-900 pt-3">
                                   <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-zinc-600" />

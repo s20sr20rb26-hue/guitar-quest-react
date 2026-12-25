@@ -1,6 +1,8 @@
 # 曲・スキルデータの編集方法
 
-データの正本は次の2ファイルです。ExcelまたはGoogleスプレッドシートで編集できます。
+スキル統合後は Supabase の gq_songs、gq_skills、gq_song_skills が運用データです。
+クエストの管理画面から曲や配点を編集してください。手順と旧データの扱いは [スキル統合](growth.md) 参照。
+以下の2ファイルは従来版とDB未接続時のデータです。ExcelまたはGoogleスプレッドシートで編集できます。
 
 - `data/songs.csv`: 曲データ
 - `data/skills.csv`: スキル名とカテゴリ
