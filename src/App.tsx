@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { CalendarDays, Download, Guitar, History, Library, ListMusic, LogOut, MoreVertical, Share2, Sparkles, X } from 'lucide-react';
+import { CalendarDays, Download, Guitar, History, Library, ListMusic, MoreVertical, RefreshCw, Share2, Sparkles, X } from 'lucide-react';
+import { Avatar } from '@/components/Avatar';
 import type { Session } from '@supabase/supabase-js';
 import type { Song, AppTab } from '@/types';
 import { INITIAL_SONGS } from '@/data/songs';
@@ -67,6 +68,7 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [timelineRefreshToken, setTimelineRefreshToken] = useState(0);
+  const [timelineRefreshing, setTimelineRefreshing] = useState(false);
   const [shareNotice, setShareNotice] = useState('');
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -209,6 +211,7 @@ function App() {
   }, [dismissInstallPrompt, installPrompt]);
 
   const signOut = useCallback(async () => {
+    setShowProfileEditor(false);
     await supabase.auth.signOut();
     setTab('timeline');
   }, []);
@@ -500,7 +503,7 @@ function App() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-black text-sm font-bold text-zinc-500">
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-secondary">
         読み込み中...
       </div>
     );
@@ -513,74 +516,64 @@ function App() {
   if (!authSession) return <AuthScreen initialError={authNotice} />;
 
   const displayName = profile?.username || String(authSession.user.user_metadata.username || authSession.user.email?.split('@')[0] || 'ギタリスト');
-  const displayInitial = Array.from(displayName.trim())[0]?.toUpperCase() || 'G';
+  const navItems = tabs.map(({ key, label, icon: Icon }) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => setTab(key)}
+      aria-current={tab === key ? 'page' : undefined}
+    >
+      <Icon size={23} strokeWidth={1.9} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  ));
   const focusedViewOpen =
     (tab === 'timeline' && timelineThreadOpen) ||
     (tab === 'history' && recordSkillViewOpen) ||
     (tab === 'live' && liveDetailOpen);
 
   return (
-    <div className="min-h-screen bg-black text-zinc-100">
+    <div className="app-shell min-h-screen bg-canvas text-primary">
       <div className="relative">
-        {!focusedViewOpen && <header className="sticky top-0 z-40 border-b border-zinc-900 bg-black/90 pt-safe backdrop-blur-xl">
-          <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-black shadow-lg shadow-emerald-950/30">
-                  <Guitar className="h-6 w-6" />
-                </div>
-                <div className="min-w-0">
-                  <h1 className="truncate text-xl font-black leading-tight text-white">Guitar Quest</h1>
-                  <p className="truncate text-sm font-medium text-zinc-500">週1曲でライブに近づく練習アプリ</p>
-                </div>
+        {!focusedViewOpen && (
+          <header className="app-header sticky top-0 z-40 bg-canvas pt-safe">
+            <div className="app-toolbar">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-canvas">
+                  <Guitar size={20} />
+                </span>
+                <h1 className="app-name">Guitar Quest</h1>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <div className="hidden items-center gap-1.5 rounded-full bg-zinc-900 px-3 py-2 text-sm text-zinc-400 lg:flex">
-                  <Sparkles className="h-4 w-4 text-emerald-400" />
-                  <span className="font-black text-white">{state.completedSongNos.length}</span>
-                  <span>/ {SONGS.length}</span>
-                </div>
+              <nav className="desktop-nav" aria-label="メイン">{navItems}</nav>
+              <div className="flex shrink-0 items-center">
+                {tab === 'timeline' && (
+                  <button
+                    type="button"
+                    onClick={() => setTimelineRefreshToken((value) => value + 1)}
+                    disabled={timelineRefreshing}
+                    className="app-action"
+                    aria-label="タイムラインを更新"
+                    title="タイムラインを更新"
+                  >
+                    <RefreshCw size={20} className={timelineRefreshing ? 'motion-safe:animate-spin' : ''} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowProfileEditor(true)}
-                  className="flex min-w-0 items-center gap-2 rounded-full bg-zinc-900 py-1.5 pl-1.5 pr-2.5 hover:bg-zinc-800"
+                  className="app-action -mr-1.5"
                   aria-label="プロフィールを編集"
                   title="プロフィールを編集"
+                  aria-haspopup="dialog"
                 >
-                  {profile?.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
-                  ) : (
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-sm font-black text-black">{displayInitial}</span>
-                  )}
-                  <span className="hidden max-w-28 truncate text-sm font-black text-white sm:block">{displayName}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900 hover:text-white"
-                  aria-label="ログアウト"
-                  title="ログアウト"
-                >
-                  <LogOut className="h-5 w-5" />
+                  <Avatar username={displayName} url={profile?.avatarUrl} size={32} />
                 </button>
               </div>
             </div>
-            <nav className="mt-3 hidden gap-2 sm:flex">
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setTab(t.key)}
-                  className={(tab === t.key ? 'bg-zinc-100 text-black' : 'bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white') + ' flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-black transition-colors'}
-                >
-                  <t.icon className="h-4 w-4" />
-                  {t.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-        </header>}
+          </header>
+        )}
 
-        <main className="mx-auto max-w-6xl px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-10">
+        <main className={tab === 'timeline' ? 'timeline-main' : 'mx-auto max-w-6xl px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-10'}>
           {tab === 'history' && (
             <div className="mb-4 sm:mb-5">
               <StatsBar songs={SONGS} state={state} onSkillViewChange={setRecordSkillViewOpen} />
@@ -591,6 +584,7 @@ function App() {
             <TimelineTab
               currentUserId={authSession.user.id}
               refreshToken={timelineRefreshToken}
+              onRefreshingChange={setTimelineRefreshing}
               onThreadViewChange={setTimelineThreadOpen}
               onLogSong={logTimelineSong}
             />
@@ -637,7 +631,7 @@ function App() {
       </div>
 
       {shareNotice && (
-        <div className={`fixed left-1/2 top-4 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg px-4 py-3 text-center text-sm font-black shadow-xl ${shareNotice.includes('失敗') ? 'bg-red-950 text-red-100' : 'bg-emerald-500 text-black'}`} role="status">
+        <div className={`fixed left-1/2 top-4 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg px-4 py-3 text-center text-[length:var(--size-secondary)] font-medium ${shareNotice.includes('失敗') ? 'bg-red-950 text-red-100' : 'border border-divider bg-surface text-primary'}`} role="status">
           {shareNotice}
         </div>
       )}
@@ -645,40 +639,40 @@ function App() {
       {showInstallPrompt && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4" role="presentation">
           <section
-            className="w-full rounded-t-xl border border-zinc-800 bg-zinc-950 p-5 pb-safe shadow-2xl shadow-black sm:max-w-md sm:rounded-xl sm:p-6"
+            className="w-full rounded-t-xl border border-divider max-h-[94dvh] overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-xl sm:p-6"
             role="dialog"
             aria-modal="true"
             aria-labelledby="install-app-title"
           >
             <div className="flex items-start justify-between gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-black">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-accent text-canvas">
                 <Guitar className="h-7 w-7" />
               </div>
               <button
                 type="button"
                 onClick={dismissInstallPrompt}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-primary"
                 aria-label="閉じる"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <h2 id="install-app-title" className="mt-5 text-2xl font-black text-white">Guitar Questをアプリに</h2>
-            <p className="mt-2 text-base leading-relaxed text-zinc-400">
+            <h2 id="install-app-title" className="mt-5 text-[length:var(--size-title)] font-bold text-primary">Guitar Questをアプリに</h2>
+            <p className="mt-2 text-base leading-relaxed text-secondary">
               ホーム画面からすぐ開けて、ブラウザのバーなしで練習に集中できます。
             </p>
 
             {!installPrompt && (
-              <div className="mt-5 flex items-start gap-3 rounded-lg bg-zinc-900 p-4">
+              <div className="mt-5 flex items-start gap-3 rounded-lg bg-raised p-4">
                 {isIosDevice ? (
-                  <Share2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                  <Share2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                 ) : (
-                  <MoreVertical className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                  <MoreVertical className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                 )}
                 <div>
-                  <p className="text-sm font-black text-white">{isIosDevice ? 'iPhone・iPadで追加' : 'ブラウザから追加'}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+                  <p className="text-sm font-semibold text-primary">{isIosDevice ? 'iPhone・iPadで追加' : 'ブラウザから追加'}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-secondary">
                     {isIosDevice
                       ? 'Safariの共有ボタンを押し、「ホーム画面に追加」を選びます。'
                       : 'ブラウザ右上のメニューから「アプリをインストール」を選びます。'}
@@ -692,7 +686,7 @@ function App() {
                 <button
                   type="button"
                   onClick={installApp}
-                  className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-black text-black hover:bg-emerald-400"
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-canvas hover:brightness-110"
                 >
                   <Download className="h-5 w-5" />
                   アプリをダウンロード
@@ -701,7 +695,7 @@ function App() {
               <button
                 type="button"
                 onClick={dismissInstallPrompt}
-                className="min-h-11 rounded-full px-5 text-sm font-black text-zinc-400 hover:bg-zinc-900 hover:text-white"
+                className="min-h-11 rounded-full px-5 text-sm font-semibold text-secondary hover:bg-white/5 hover:text-primary"
               >
                 {installPrompt ? 'あとで' : '閉じる'}
               </button>
@@ -716,24 +710,12 @@ function App() {
           email={authSession.user.email ?? ''}
           onClose={() => setShowProfileEditor(false)}
           onSave={saveProfile}
+          onSignOut={signOut}
         />
       )}
 
       {!focusedViewOpen && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-900 bg-black/95 pb-safe backdrop-blur-xl sm:hidden">
-          <div className="mx-auto grid max-w-6xl grid-cols-5">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className={(tab === t.key ? 'text-emerald-400' : 'text-zinc-500') + ' flex min-h-16 flex-col items-center justify-center gap-1 transition-colors'}
-              >
-                <t.icon className="h-6 w-6" />
-                <span className="text-[11px] font-black">{t.label}</span>
-              </button>
-            ))}
-          </div>
-        </nav>
+        <nav className="bottom-nav" aria-label="メイン">{navItems}</nav>
       )}
 
       {logTarget && <LogSessionModal song={logTarget} onClose={closePracticeLog} onSave={saveSession} />}

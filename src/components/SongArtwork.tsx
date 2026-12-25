@@ -8,9 +8,10 @@ interface SongArtworkProps {
   src?: string;
   className?: string;
   fallback?: ReactNode;
+  lookup?: boolean;
 }
 
-export function SongArtwork({ title, artist = '', src, className = 'h-full w-full object-cover', fallback }: SongArtworkProps) {
+export function SongArtwork({ title, artist = '', src, className = 'h-full w-full object-cover', fallback, lookup = true }: SongArtworkProps) {
   const initialSrc = src ? normalizeArtworkUrl(src) : '';
   const [artworkSrc, setArtworkSrc] = useState(initialSrc);
   const [failedSrc, setFailedSrc] = useState('');
@@ -21,7 +22,7 @@ export function SongArtwork({ title, artist = '', src, className = 'h-full w-ful
 
     setArtworkSrc(providedSrc);
     setFailedSrc('');
-    if (!providedSrc && title.trim()) {
+    if (lookup && !providedSrc && title.trim()) {
       void resolveSongArtwork(title, artist).then((url) => {
         if (active && url) setArtworkSrc(url);
       });
@@ -30,11 +31,12 @@ export function SongArtwork({ title, artist = '', src, className = 'h-full w-ful
     return () => {
       active = false;
     };
-  }, [artist, src, title]);
+  }, [artist, src, title, lookup]);
 
   const retryArtwork = () => {
     const brokenUrl = artworkSrc;
     setFailedSrc(brokenUrl);
+    if (!lookup) return;
     void resolveSongArtwork(title, artist, true).then((url) => {
       if (url && url !== brokenUrl) {
         setFailedSrc('');

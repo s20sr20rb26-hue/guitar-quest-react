@@ -85,25 +85,25 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-black px-5 py-10 text-zinc-100">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-5 py-10 text-primary">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-500 text-black">
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-accent text-canvas">
             <Guitar className="h-7 w-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-black text-white">Guitar Quest</h1>
-            <p className="text-sm font-bold text-zinc-500">練習を記録して、仲間と続ける</p>
+            <h1 className="text-xl font-bold text-primary">Guitar Quest</h1>
+            <p className="text-sm font-medium text-secondary">練習を記録して、仲間と続ける</p>
           </div>
         </div>
 
-        <div className="mb-6 grid grid-cols-2 border-b border-zinc-800" role="tablist" aria-label="ログイン方法">
+        <div className="mb-6 grid grid-cols-2 border-b border-divider" role="tablist" aria-label="ログイン方法">
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'login'}
             onClick={() => switchMode('login')}
-            className={`min-h-12 border-b-2 text-base font-black ${mode === 'login' ? 'border-emerald-400 text-white' : 'border-transparent text-zinc-500'}`}
+            className={`min-h-12 border-b-2 text-base font-semibold ${mode === 'login' ? 'border-accent text-primary' : 'border-transparent text-muted'}`}
           >
             ログイン
           </button>
@@ -112,7 +112,7 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
             role="tab"
             aria-selected={mode === 'signup'}
             onClick={() => switchMode('signup')}
-            className={`min-h-12 border-b-2 text-base font-black ${mode === 'signup' ? 'border-emerald-400 text-white' : 'border-transparent text-zinc-500'}`}
+            className={`min-h-12 border-b-2 text-base font-semibold ${mode === 'signup' ? 'border-accent text-primary' : 'border-transparent text-muted'}`}
           >
             新規登録
           </button>
@@ -121,16 +121,16 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
         <form onSubmit={submit} className="space-y-4">
           {mode === 'signup' && (
             <label className="block">
-              <span className="mb-2 block text-sm font-bold text-zinc-300">アカウント名</span>
-              <span className="flex min-h-12 items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 focus-within:border-emerald-500">
-                <UserRound className="h-5 w-5 shrink-0 text-zinc-500" />
+              <span className="mb-2 block text-sm font-bold text-secondary">アカウント名</span>
+              <span className="flex min-h-12 items-center gap-3 rounded-lg border border-divider bg-surface px-3 focus-within:border-accent">
+                <UserRound className="h-5 w-5 shrink-0 text-muted" />
                 <input
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   maxLength={30}
                   autoComplete="username"
                   placeholder="例：みーや"
-                  className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600"
+                  className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-muted"
                   required
                 />
               </span>
@@ -138,25 +138,25 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
           )}
 
           <label className="block">
-            <span className="mb-2 block text-sm font-bold text-zinc-300">メールアドレス</span>
-            <span className="flex min-h-12 items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 focus-within:border-emerald-500">
-              <Mail className="h-5 w-5 shrink-0 text-zinc-500" />
+            <span className="mb-2 block text-sm font-bold text-secondary">メールアドレス</span>
+            <span className="flex min-h-12 items-center gap-3 rounded-lg border border-divider bg-surface px-3 focus-within:border-accent">
+              <Mail className="h-5 w-5 shrink-0 text-muted" />
               <input
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"
                 placeholder="you@example.com"
-                className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600"
+                className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-muted"
                 required
               />
             </span>
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-bold text-zinc-300">パスワード</span>
-            <span className="flex min-h-12 items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 focus-within:border-emerald-500">
-              <LockKeyhole className="h-5 w-5 shrink-0 text-zinc-500" />
+            <span className="mb-2 block text-sm font-bold text-secondary">パスワード</span>
+            <span className="flex min-h-12 items-center gap-3 rounded-lg border border-divider bg-surface px-3 focus-within:border-accent">
+              <LockKeyhole className="h-5 w-5 shrink-0 text-muted" />
               <input
                 type="password"
                 value={password}
@@ -164,7 +164,7 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 minLength={6}
                 placeholder="6文字以上"
-                className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600"
+                className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-muted"
                 required
               />
             </span>
@@ -176,7 +176,7 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-12 w-full rounded-full bg-emerald-500 px-5 text-base font-black text-black hover:bg-emerald-400 disabled:cursor-wait disabled:opacity-60"
+            className="min-h-12 w-full rounded-full bg-accent px-5 text-base font-semibold text-canvas hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
           >
             {submitting ? '処理中...' : mode === 'login' ? 'ログインする' : 'アカウントを作る'}
           </button>
@@ -187,7 +187,7 @@ export function AuthScreen({ initialError = '' }: AuthScreenProps) {
             type="button"
             onClick={resetPassword}
             disabled={submitting}
-            className="mt-4 min-h-11 w-full text-sm font-bold text-zinc-500 hover:text-white"
+            className="mt-4 min-h-11 w-full text-sm font-bold text-muted hover:text-primary"
           >
             パスワードを忘れた
           </button>

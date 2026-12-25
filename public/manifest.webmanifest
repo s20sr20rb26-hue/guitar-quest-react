@@ -8,8 +8,8 @@
   "scope": "/guitar-quest-react/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#0C0D0F",
+  "theme_color": "#0C0D0F",
   "categories": ["music", "education", "productivity"],
   "icons": [
     {

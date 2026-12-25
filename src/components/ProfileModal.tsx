@@ -1,4 +1,4 @@
-import { ImagePlus, LoaderCircle, Mail, Save, Trash2, UserRound, X } from 'lucide-react';
+import { ImagePlus, LoaderCircle, LogOut, Mail, Save, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Profile } from '@/lib/social';
 
@@ -6,6 +6,7 @@ interface ProfileModalProps {
   profile: Profile;
   email: string;
   onClose: () => void;
+  onSignOut: () => Promise<void>;
   onSave: (username: string, avatarFile?: File, removeAvatar?: boolean) => Promise<void>;
 }
 
@@ -13,7 +14,7 @@ function profileInitial(username: string): string {
   return Array.from(username.trim())[0]?.toUpperCase() || 'G';
 }
 
-export function ProfileModal({ profile, email, onClose, onSave }: ProfileModalProps) {
+export function ProfileModal({ profile, email, onClose, onSignOut, onSave }: ProfileModalProps) {
   const [username, setUsername] = useState(profile.username);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
@@ -76,20 +77,20 @@ export function ProfileModal({ profile, email, onClose, onSave }: ProfileModalPr
       <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
       <form
         onSubmit={submit}
-        className="relative max-h-[94vh] max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border-t border-zinc-800 bg-zinc-950 pb-safe shadow-2xl sm:rounded-lg sm:border"
+        className="relative max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border-t border-divider bg-surface pb-safe sm:rounded-lg sm:border"
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-editor-title"
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-4 py-3 backdrop-blur sm:px-5">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-divider bg-surface px-4 py-3 backdrop-blur sm:px-5">
           <div className="flex items-center gap-3">
-            <UserRound className="h-5 w-5 text-emerald-400" />
-            <h2 id="profile-editor-title" className="text-lg font-black text-white">プロフィール編集</h2>
+            <UserRound className="h-5 w-5 text-accent" />
+            <h2 id="profile-editor-title" className="text-[length:var(--size-title)] font-bold text-primary">プロフィール編集</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900 hover:text-white"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-primary"
             aria-label="閉じる"
           >
             <X className="h-5 w-5" />
@@ -103,34 +104,33 @@ export function ProfileModal({ profile, email, onClose, onSave }: ProfileModalPr
                 src={previewUrl}
                 alt="プロフィール画像のプレビュー"
                 onError={() => setImageFailed(true)}
-                className="h-24 w-24 rounded-full border-2 border-emerald-400 object-cover"
+                className="h-24 w-24 rounded-full border-2 border-accent object-cover"
               />
             ) : (
-              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-emerald-500 text-3xl font-black text-black">
+              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-accent text-3xl font-semibold text-canvas">
                 {profileInitial(username)}
               </div>
             )}
           </div>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-bold text-zinc-300">アカウント名</span>
-            <span className="flex min-h-12 items-center gap-3 rounded-lg border border-zinc-800 bg-black px-3 focus-within:border-emerald-500">
-              <UserRound className="h-5 w-5 shrink-0 text-zinc-500" />
+            <span className="mb-2 block text-sm font-bold text-secondary">アカウント名</span>
+            <span className="flex min-h-12 items-center gap-3 rounded-lg border border-divider bg-canvas px-3 focus-within:border-accent">
+              <UserRound className="h-5 w-5 shrink-0 text-muted" />
               <input
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 maxLength={30}
-                autoFocus
-                className="min-w-0 flex-1 bg-transparent text-base text-white outline-none"
+                className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none"
                 required
               />
             </span>
           </label>
 
           <div>
-            <span className="mb-2 block text-sm font-bold text-zinc-300">プロフィール画像</span>
+            <span className="mb-2 block text-sm font-bold text-secondary">プロフィール画像</span>
             <div className="grid grid-cols-2 gap-2">
-              <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-zinc-100 px-4 text-sm font-black text-black hover:bg-white">
+              <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-raised px-2 text-sm font-semibold text-primary hover:brightness-110">
                 <ImagePlus className="h-4 w-4" />
                 写真を選ぶ
                 <input
@@ -148,18 +148,18 @@ export function ProfileModal({ profile, email, onClose, onSave }: ProfileModalPr
                   setImageFailed(false);
                 }}
                 disabled={!previewUrl && !avatarFile}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-zinc-900 px-4 text-sm font-black text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:text-zinc-700"
+                className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-raised px-4 text-sm font-semibold text-secondary hover:bg-white/5 hover:text-primary disabled:cursor-not-allowed disabled:text-muted"
               >
                 <Trash2 className="h-4 w-4" />
                 削除
               </button>
             </div>
-            <p className="mt-2 text-xs text-zinc-600">JPEG・PNG・WebP、5MBまで。</p>
+            <p className="mt-2 text-xs text-muted">JPEG・PNG・WebP、5MBまで。</p>
           </div>
 
           <div>
-            <span className="mb-2 block text-sm font-bold text-zinc-300">登録メール</span>
-            <div className="flex min-h-12 items-center gap-3 rounded-lg border border-zinc-900 bg-zinc-900/60 px-3 text-zinc-500">
+            <span className="mb-2 block text-sm font-bold text-secondary">登録メール</span>
+            <div className="flex min-h-12 items-center gap-3 rounded-lg border border-divider bg-raised px-3 text-muted">
               <Mail className="h-5 w-5 shrink-0" />
               <span className="min-w-0 truncate text-sm">{email}</span>
             </div>
@@ -174,10 +174,19 @@ export function ProfileModal({ profile, email, onClose, onSave }: ProfileModalPr
           <button
             type="submit"
             disabled={submitting || !username.trim()}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-black text-black hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted"
           >
             {submitting ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
             {submitting ? '保存中...' : '保存する'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            disabled={submitting}
+            className="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-medium text-secondary hover:text-primary"
+          >
+            <LogOut size={18} />
+            ログアウト
           </button>
         </div>
       </form>
