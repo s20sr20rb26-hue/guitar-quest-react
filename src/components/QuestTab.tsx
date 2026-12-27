@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, CalendarDays, Check, Clock3, Ellipsis, Zap } from 'lucide-react';
+import { AudioLines, CalendarDays, Check, Clock3, Ellipsis, Guitar, History, Music, Radar, Zap } from 'lucide-react';
 import type { Song, AppTab } from '@/types';
 import { SKILL_CATEGORIES } from '@/data/songs';
 import { canPlaySong, recommendNextSongs, type QuestState } from '@/lib/quest';
 import { recommendations, type Growth, type Skill } from '@/lib/growth';
 import { dayNumber, periodXP, practiceWeek, type Assessment } from '@/lib/practiceWeek';
 import { supabase, withTimeout } from '@/lib/supabase';
-import { Album, Heading, Numbers, Segments, SongCard, type SongActions } from './SongCard';
+import { Album, Difficulty, Heading, Numbers, SongList, type SongActions } from './SongCard';
 import { SkillRow } from './SkillSummary';
 
 export interface QuestTabProps {
@@ -69,8 +69,8 @@ export function Conditions({ props, pick }: { props: QuestTabProps; pick: (song:
   }
   return (
     <>
-      <h3>身につけたい奏法は？</h3>
-      <div className="chips my-3">
+      <Heading title="身につけたい奏法は？" />
+      <div className="chips card">
         {choices.map((c) => (
           <button
             key={c.key}
@@ -85,8 +85,8 @@ export function Conditions({ props, pick }: { props: QuestTabProps; pick: (song:
           </button>
         ))}
       </div>
-      <h3>やりたいジャンルは？</h3>
-      <div className="chips my-3">
+      <Heading title="やりたいジャンルは？" />
+      <div className="chips card">
         {[...new Set(songs.map((s) => s.推奨ルート).filter(Boolean))].map((g) => (
           <button
             className="chip"
@@ -232,7 +232,7 @@ function Progress({
           )}
         </div>
       </section>
-      <Heading title="今週の練習" link="履歴" onClick={onWeek} />
+      <Heading title="今週の練習" action={{ label: '今週の練習履歴', icon: History, onClick: onWeek }} />
       <section className="card week">
         <Numbers
           values={[
@@ -307,7 +307,7 @@ export function QuestTab({
   return (
     <>
       <div className="hero-block">
-        <button className="circle options" aria-label="クエストの設定" title="クエストの設定" onClick={options}>
+        <button className="circle tool options" aria-label="クエストの設定" title="クエストの設定" onClick={options}>
           <Ellipsis size={20} />
         </button>
         <button className="cover" aria-label={song.曲名 + 'の楽曲詳細'} onClick={() => actions.onDetail(song)}>
@@ -316,22 +316,23 @@ export function QuestTab({
         <h1>{song.曲名}</h1>
         <div className="artist">{song.アーティスト}</div>
         <div className="meta">
-          <Segments level={song.Lv} difficulty />
+          <Difficulty level={song.Lv} />
           <span className="name">{related[0] || song.推奨ルート}</span>
         </div>
       </div>
       <Progress props={props} song={song} active={active} select={() => onSetWeeklySong(song.No)} />
       {related.length > 0 && (
         <>
-          <Heading title="この曲の技術" link={growth ? 'スキルへ' : undefined} onClick={skills} />
-          <div className="card list">
+          <Heading title="この曲の技術" action={growth ? { label: 'スキルへ', icon: Radar, onClick: skills } : undefined} />
+          <div className="card listcard">
             {related.map((name) => {
               const k = growth?.skills.find((s) => s.name === name);
               return k && growth ? (
                 <SkillRow key={name} growth={growth} item={k} open={() => skill(k)} />
               ) : (
-                <div key={name} className="skill">
-                  {name}
+                <div key={name} className="row skill">
+                  <span className="badge"><Guitar size={20} /></span>
+                  <span className="copy">{name}</span>
                 </div>
               );
             })}
@@ -340,10 +341,8 @@ export function QuestTab({
       )}
       {queue.length > 0 && (
         <>
-          <Heading title="クエストリスト" />
-          {queue.map((s) => (
-            <SongCard key={s.No} song={s} actions={actions} />
-          ))}
+          <Heading title="クエストリスト" action={{ label: '曲ライブラリを開く', icon: Music, onClick: () => props.onTab('courses') }} />
+          <SongList songs={queue} actions={actions} />
         </>
       )}
     </>

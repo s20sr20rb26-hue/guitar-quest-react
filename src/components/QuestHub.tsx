@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Settings2, X } from 'lucide-react';
+import { Music, Settings2, X } from 'lucide-react';
 import { recommendations, type Mode, type Skill, type Growth } from '@/lib/growth';
 import { returnFromAppHistoryView } from '@/lib/appHistory';
 import type { Song } from '@/types';
 import { Conditions, QuestTab, type QuestTabProps } from './QuestTab';
 import { CoursesTab } from './CoursesTab';
-import { Album, Heading, QueueButton, Segments, SongCard, SongDetail, Tags, type SongActions } from './SongCard';
+import { Difficulty, Heading, QueueButton, SongDetail, SongInfo, SongList, type SongActions } from './SongCard';
 import { Experience, SkillSummary } from './SkillSummary';
 import { SkillTree } from './SkillTree';
 import { PracticeSheet } from './PracticeSheet';
@@ -29,6 +29,10 @@ const shades: Record<number, string> = {
   2: '#593e2a',
   89: '#42354f',
 };
+function songShade(song: Song) {
+  return shades[song.No] ?? `hsl(${(song.No * 137) % 360} 35% 22%)`;
+}
+
 type Panel = 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
 
 function Etudes({
@@ -76,18 +80,11 @@ function Etudes({
         </button>
       )}
       {pick ? (
-        <div className="feature card">
-          <button className="song" onClick={() => actions.onDetail(pick.song)}>
-            <Album song={pick.song} hero />
-            <div className="copy">
-              <strong>{pick.song.曲名}</strong>
-              <small>{pick.song.アーティスト}</small>
-              <Segments level={pick.song.Lv} difficulty />
-              <Tags song={pick.song} />
-            </div>
-          </button>
-          <div className="between feature-actions">
+        <div className="feature card" style={{ '--pick-shade': songShade(pick.song) } as React.CSSProperties}>
+          <div className="between feature-header">
+            <Difficulty level={pick.song.Lv} />
             <div className="row rating">
+              <small>マッチ度</small>
               <div className="score">
                 <svg className="score-gauge" viewBox="0 0 48 48" fill="none" strokeWidth="3.5" aria-hidden="true">
                   <circle cx="24" cy="24" r="21" stroke="#303036" />
@@ -106,18 +103,24 @@ function Etudes({
                   <span>%</span>
                 </strong>
               </div>
-              <small>おすすめ度</small>
             </div>
-            <QueueButton song={pick.song} actions={actions} full />
           </div>
+          <button className="song" onClick={() => actions.onDetail(pick.song)}>
+            <SongInfo song={pick.song} hero />
+          </button>
+          <QueueButton song={pick.song} actions={actions} full />
         </div>
       ) : (
-        <p className="empty">この条件に合う曲はまだありません</p>
+        <p className="card empty">この条件に合う曲はまだありません</p>
       )}
-      <Heading title={options.length > 1 ? 'ほかのおすすめ' : ''} link="全曲を見る" onClick={library} />
-      {options.slice(1, limit).map((o) => (
-        <SongCard key={o.song.No} song={o.song} actions={actions} />
-      ))}
+      {options.length > 1 ? (
+        <>
+          <Heading title="その他" action={{ label: '全曲を見る', icon: Music, onClick: library }} />
+          <SongList songs={options.slice(1, limit).map((o) => o.song)} actions={actions} />
+        </>
+      ) : (
+        <button className="secondary" onClick={library}>全曲を見る</button>
+      )}
       {limit < options.length && (
         <button className="secondary" onClick={() => setLimit(limit + 8)}>
           もっと見る
@@ -182,13 +185,10 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
     skill: skill?.name ?? 'スキル',
   };
   if (!suggested) return <p>曲がありません</p>;
-  const shade = shades[suggested.No] ?? 'hsl(' + ((suggested.No * 137) % 360) + ' 35% 22%)';
+  const quest = !library && !admin && view === 0;
   return (
-    <div className="studio" style={{ '--shade': shade } as React.CSSProperties}>
-      <div
-        className="studio-ambient"
-        style={{ background: 'radial-gradient(ellipse 86% 68% at 50% 42%,var(--shade),transparent 95%)' }}
-      />
+    <div className="studio" style={{ '--shade': songShade(suggested) } as React.CSSProperties}>
+      <div className={'studio-ambient' + (quest ? '' : ' quiet')} aria-hidden="true" />
       {library ? (
         <CoursesTab songs={songs} actions={actions} />
       ) : (
@@ -269,12 +269,8 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
           )}
           {panel === 'options' && (
             <>
-              <div className="song">
-                <Album song={suggested} />
-                <div className="copy">
-                  <strong>{suggested.曲名}</strong>
-                  <small>{suggested.アーティスト}</small>
-                </div>
+              <div className="card song">
+                <SongInfo song={suggested} hero />
               </div>
               <button className="action-pill" onClick={openLibrary}>
                 別の曲に変更

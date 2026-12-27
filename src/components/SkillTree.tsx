@@ -12,11 +12,12 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { relations, stages, type Growth, type Skill } from '@/lib/growth';
+import { Heading, NumberCard, type Metric } from './SongCard';
 
 const states = [
   { text: '習得確認済み', color: '#fff', Icon: BadgeCheck },
-  { text: '習得中', color: '#ff4d3d', Icon: Target },
-  { text: '挑戦推奨', color: '#f5b855', Icon: Sparkles },
+  { text: '習得中', color: 'var(--action)', Icon: Target },
+  { text: '挑戦推奨', color: 'var(--next)', Icon: Sparkles },
   { text: '未経験', color: '#91959E', Icon: Circle },
   { text: '前提未達', color: '#50545C', Icon: TriangleAlert },
 ];
@@ -67,10 +68,17 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
   });
   const contributing = ratings.filter((r) => r.code === id && r.stage > 0);
   const technical = current.category === '演奏技術';
-  const style = current.category === 'スタイル';
+  const metricsForSkill: Metric[] = [
+    ['累計XP', (stat?.total_xp ?? 0).toLocaleString('ja-JP'), undefined, stat?.total_xp >= 10000],
+    ['経験曲', <>{stat?.experienced_songs ?? 0}<span>曲</span></>],
+  ];
+  if (current.category !== 'スタイル') {
+    metricsForSkill.push(['安定', <>{stat?.mastered_songs ?? 0}<span>曲</span></>]);
+  }
+  metricsForSkill.push(['重点練習', <>{Math.floor(stat?.practice_minutes ?? 0)}<span>分</span></>]);
   function status(k: Skill) {
     const s = stats[k.code];
-    if (k.category === 'スタイル' && s?.experienced_songs) return { ...states[1], text: '経験あり' };
+    if (k.category === 'スタイル' && s?.experienced_songs) return { ...states[1], text: '経験あり', color: 'var(--soft)' };
     if (k.category === '演奏技術' ? s?.confirmed_level : s?.mastered_songs >= growth.config.stable_count)
       return states[0];
     if (practiced(k.code)) return states[1];
@@ -88,7 +96,7 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
     const { Icon, text, color } = status(k);
     return (
       <span
-        className="flex items-center gap-1 text-xs"
+        className="flex shrink-0 items-center gap-1 text-xs"
         style={{ color: color === '#50545C' ? 'var(--secondary)' : color }}
       >
         <Icon size={14} />
@@ -120,12 +128,12 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
     <section>
       <div className="flex items-center justify-between gap-2">
         <h2>{expanded?'表示':'詳細'}</h2>
-        <div className="g-options">
-          <button aria-pressed={expanded&&!list} onClick={() => selectView(false)}>
+        <div className="chips">
+          <button className="chip" aria-pressed={expanded&&!list} onClick={() => selectView(false)}>
             <GitFork size={17} />
             ツリー
           </button>
-          <button aria-pressed={list} onClick={() => selectView(true)}>
+          <button className="chip" aria-pressed={list} onClick={() => selectView(true)}>
             <List size={17} />
             リスト
           </button>
@@ -156,10 +164,11 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
         )}
       </div>}
       {!expanded?null:list ? (
-        <div className="max-h-72 overflow-auto">
+        <div className="card listcard max-h-72 overflow-auto">
           {members.map((k) => (
-            <button key={k.code} onClick={() => choose(k)} className="g-row" aria-pressed={k.code === id}>
-              <span>{k.name}</span>
+            <button key={k.code} onClick={() => choose(k)} className="row skill" aria-pressed={k.code === id}>
+              <span className="badge"><GitFork size={18} /></span>
+              <span className="copy">{k.name}</span>
               {badge(k)}
             </button>
           ))}
@@ -167,7 +176,7 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
       ) : (
         <>
           <div
-            className="g-map"
+            className="card g-map"
             onPointerDown={(e) => {
               if (!pointers.current.size) moved.current = 0;
               (e.target as Element).setPointerCapture(e.pointerId);
@@ -212,7 +221,6 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
                     style={{
                       left: i ? positions[i - 1].x : 0,
                       top: i ? positions[i - 1].y : 0,
-                      borderColor: status(k).color,
                     }}
                   >
                     <span>{k.name}</span>
@@ -222,14 +230,14 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
               })}
             </div>
           </div>
-          <div className="flex items-center justify-end gap-1">
+          <div className="row mt-2 justify-end">
             {connected.length > 4 || nodes.length < connected.length || more ? (
               <button className="mr-auto min-h-11 text-sm text-secondary" onClick={() => setMore(!more)}>
                 {more ? '主要な関係' : '全ての関係'}
               </button>
             ) : null}
             <button
-              className="app-action"
+              className="circle tool"
               title="縮小"
               aria-label="縮小"
               onClick={() => setTransform((t) => ({ ...t, z: Math.max(0.55, t.z - 0.15) }))}
@@ -237,7 +245,7 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
               <Minus size={18} />
             </button>
             <button
-              className="app-action"
+              className="circle tool"
               title="拡大"
               aria-label="拡大"
               onClick={() => setTransform((t) => ({ ...t, z: Math.min(2, t.z + 0.15) }))}
@@ -245,7 +253,7 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
               <Plus size={18} />
             </button>
             <button
-              className="app-action"
+              className="circle tool"
               title="中心に戻る"
               aria-label="中心に戻る"
               onClick={() => setTransform(origin)}
@@ -288,70 +296,55 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
           {stat?.estimated && <small>曲全体の難易度から推定</small>}
         </div>
       )}
-      <dl className="g-stats">
-        <div>
-          <dt>累計XP</dt>
-          <dd>{stat?.total_xp ?? 0}</dd>
-        </div>
-        <div>
-          <dt>経験曲</dt>
-          <dd>{stat?.experienced_songs ?? 0}曲</dd>
-        </div>
-        {!style && (
-          <div>
-            <dt>安定</dt>
-            <dd>{stat?.mastered_songs ?? 0}曲</dd>
-          </div>
-        )}
-        <div>
-          <dt>重点練習</dt>
-          <dd>{Math.floor(stat?.practice_minutes ?? 0)}分</dd>
-        </div>
-      </dl>
+      <NumberCard values={metricsForSkill} />
       <p className="my-3 text-sm text-muted">
         最終練習{' '}
         {stat?.last_practiced_at ? new Date(stat.last_practiced_at).toLocaleDateString('ja-JP') : '記録なし'}
       </p>
       {links.some((l) => l.code === id) ? (
-        <button className="g-control primary w-full" onClick={() => onFind(id)}>
+        <button className="action-pill" onClick={() => onFind(id)}>
           この技術を伸ばせる曲を探す
         </button>
       ) : (
         <p className="text-secondary">対応するエチュードは未登録です。</p>
       )}
       {contributing.length > 0 && (
-        <section className="mt-5">
-          <h3>習得に貢献した楽曲</h3>
-          {contributing.map((r) => (
-            <div key={r.song_id} className="g-row">
-              <span>{growth.songs.find((s) => s.song_id === r.song_id)?.title}</span>
-              <span className="shrink-0 text-sm text-secondary">
-                {stages[r.stage]} {r.earned_xp} XP
-              </span>
-            </div>
-          ))}
-        </section>
+        <>
+          <Heading title="習得に貢献した楽曲" />
+          <div className="card listcard">
+            {contributing.map((r) => (
+              <div key={r.song_id} className="row skill">
+                <span className="badge"><BadgeCheck size={19} /></span>
+                <span className="copy">{growth.songs.find((s) => s.song_id === r.song_id)?.title}</span>
+                <small className="shrink-0">{stages[r.stage]} {r.earned_xp} XP</small>
+              </div>
+            ))}
+          </div>
+        </>
       )}
       {connected.length > 0 && (
-        <section className="mt-5">
-          <h3>関連する技術</h3>
-          {connected.map((e) => (
-            <button
-              key={e.skill.code}
-              className="g-row"
-              onClick={() => {
-                choose(e.skill);
-                document.querySelector('.studio-dialog .sheet')?.scrollTo(0, 0);
-              }}
-            >
-              <span>
-                <small>{e.dst === id && e.relation === 'prerequisite' ? '前提' : e.label} </small>
-                {e.skill.name}
-              </span>
-              {badge(e.skill)}
-            </button>
-          ))}
-        </section>
+        <>
+          <Heading title="関連する技術" />
+          <div className="card listcard">
+            {connected.map((e) => (
+              <button
+                key={e.skill.code}
+                className="row skill"
+                onClick={() => {
+                  choose(e.skill);
+                  document.querySelector('.studio-dialog .sheet')?.scrollTo(0, 0);
+                }}
+              >
+                <span className="badge"><GitFork size={18} /></span>
+                <span className="copy">
+                  <small>{e.dst === id && e.relation === 'prerequisite' ? '前提' : e.label}</small>
+                  {e.skill.name}
+                </span>
+                {badge(e.skill)}
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </section>
   );

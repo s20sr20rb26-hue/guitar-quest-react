@@ -5,6 +5,25 @@ import { SongArtwork } from './SongArtwork';
 import { dayNumber, practiceWeek } from '@/lib/practiceWeek';
 import type { QuestState } from '@/lib/quest';
 
+export function SheetHeader({ title, close, disabled, id }: {
+  title: string;
+  close: () => void;
+  disabled?: boolean;
+  id?: string;
+}) {
+  return (
+    <div className="sheet-top">
+      <div className="handle" />
+      <div className="between">
+        <h2 id={id}>{title}</h2>
+        <button type="button" className="circle tool" onClick={close} disabled={disabled} aria-label="閉じる" title="閉じる">
+          <X size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PracticeSheet({
   title,
   children,
@@ -30,7 +49,7 @@ export function PracticeSheet({
     };
   }, []);
   useLayoutEffect(() => {
-    dialog.current!.scrollTop = 0;
+    dialog.current?.querySelector('.sheet')?.scrollTo(0, 0);
   }, [title]);
   function cancel() {
     if (!returnFromAppHistoryView('quest-sheet')) close();
@@ -49,15 +68,7 @@ export function PracticeSheet({
       }}
     >
       <div className="sheet">
-        <div className="sheet-top">
-          <div className="handle" />
-          <div className="between">
-            <h2>{title}</h2>
-            <button className="circle" onClick={cancel} aria-label="閉じる" title="閉じる">
-              <X size={19} />
-            </button>
-          </div>
-        </div>
+        <SheetHeader title={title} close={cancel} />
         {children}
       </div>
     </dialog>
@@ -77,11 +88,8 @@ export function WeekHistory({
   const { recent } = practiceWeek(state, today);
   return (
     <PracticeSheet title="今週の練習履歴" close={close}>
-      <button className="secondary" onClick={openHistory}>
-        記録をすべて見る
-      </button>
-      {!recent.length && <p className="empty">直近7日間の練習記録はありません</p>}
-      <div className="sheet-list">
+      <div className="card listcard">
+        {!recent.length && <p className="empty">直近7日間の練習記録はありません</p>}
         {recent.map((s) => {
           const ago = today - dayNumber(s.date);
           return (
@@ -107,6 +115,9 @@ export function WeekHistory({
           );
         })}
       </div>
+      <button className="secondary" onClick={openHistory}>
+        記録をすべて見る
+      </button>
     </PracticeSheet>
   );
 }

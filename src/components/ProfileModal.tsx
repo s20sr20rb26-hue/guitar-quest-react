@@ -1,5 +1,6 @@
-import { ImagePlus, LoaderCircle, LogOut, Mail, Save, Trash2, UserRound, X } from 'lucide-react';
+import { ImagePlus, LoaderCircle, LogOut, Mail, Save, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { SheetHeader } from './PracticeSheet';
 import type { Profile } from '@/lib/social';
 
 interface ProfileModalProps {
@@ -80,31 +81,17 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4" role="presentation">
-      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
+    <div className="studio form-overlay fixed inset-0 z-[70] flex items-end justify-center" role="presentation">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <form
         onSubmit={submit}
-        className="relative max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border-t border-divider bg-surface pb-safe sm:rounded-lg sm:border"
+        className="sheet relative"
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-editor-title"
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-divider bg-surface px-4 py-3 backdrop-blur sm:px-5">
-          <div className="flex items-center gap-3">
-            <UserRound className="h-5 w-5 text-accent" />
-            <h2 id="profile-editor-title" className="text-[length:var(--size-title)] font-bold text-primary">プロフィール編集</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-primary"
-            aria-label="閉じる"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </header>
-
-        <div className="space-y-5 px-4 py-5 sm:px-5">
+        <SheetHeader title="プロフィール編集" id="profile-editor-title" close={onClose} />
+        <div className="space-y-5">
           <div className="flex justify-center">
             {previewUrl && !imageFailed ? (
               <img
@@ -137,7 +124,7 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
           <div>
             <span className="mb-2 block text-sm font-bold text-secondary">プロフィール画像</span>
             <div className="grid grid-cols-2 gap-2">
-              <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-raised px-2 text-sm font-semibold text-primary hover:brightness-110">
+              <label className="secondary compact cursor-pointer">
                 <ImagePlus className="h-4 w-4" />
                 写真を選ぶ
                 <input
@@ -155,7 +142,7 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
                   setImageFailed(false);
                 }}
                 disabled={!previewUrl && !avatarFile}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-raised px-4 text-sm font-semibold text-secondary hover:bg-white/5 hover:text-primary disabled:cursor-not-allowed disabled:text-muted"
+                className="secondary compact"
               >
                 <Trash2 className="h-4 w-4" />
                 削除
@@ -175,15 +162,17 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
           {highlights && <fieldset>
             <legend className="font-semibold">プロフィールに公開する成長記録</legend>
             <p className="text-sm text-muted">選んだ項目の現在の値をログイン中のユーザーに公開します。</p>
-            {Object.entries(highlights).map(([key,value])=><label className="flex min-h-12 items-center gap-3 border-b border-divider py-2" key={key}>
-              <input type="checkbox" className="size-5 shrink-0 accent-emerald-400" checked={visible.includes(key)} disabled={!value&&!visible.includes(key)}
-                onChange={e=>{setTouched(true);setVisible(e.target.checked?[...visible,key]:visible.filter(k=>k!==key));}}/>
-              <span>{key}<small className="block text-secondary">{value||'未登録'}</small></span>
-            </label>)}
-            {visible.length>0 && <button type="button" onClick={()=>setTouched(true)} className="min-h-11 text-sm text-accent">{touched?'保存時に公開内容を更新':'公開内容を最新に更新'}</button>}
+            <div className="card listcard mt-3">
+              {Object.entries(highlights).map(([key,value])=><label className="row skill" key={key}>
+                <input type="checkbox" className="size-5 shrink-0 accent-white" checked={visible.includes(key)} disabled={!value&&!visible.includes(key)}
+                  onChange={e=>{setTouched(true);setVisible(e.target.checked?[...visible,key]:visible.filter(k=>k!==key));}}/>
+                <span>{key}<small className="block text-secondary">{value||'未登録'}</small></span>
+              </label>)}
+            </div>
+            {visible.length>0 && <button type="button" onClick={()=>setTouched(true)} className="secondary">{touched?'保存時に公開内容を更新':'公開内容を最新に更新'}</button>}
           </fieldset>}
           {error && (
-            <p className="rounded-lg border border-red-950 bg-red-950/30 px-3 py-2 text-sm font-bold text-red-300" role="alert">
+            <p className="card text-sm font-bold" role="alert">
               {error}
             </p>
           )}
@@ -191,7 +180,7 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
           <button
             type="submit"
             disabled={submitting || !username.trim()}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted"
+            className="action-pill"
           >
             {submitting ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
             {submitting ? '保存中...' : '保存する'}
@@ -200,7 +189,7 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
             type="button"
             onClick={() => void onSignOut()}
             disabled={submitting}
-            className="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-medium text-secondary hover:text-primary"
+            className="secondary"
           >
             <LogOut size={18} />
             ログアウト

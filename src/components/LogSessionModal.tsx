@@ -1,5 +1,6 @@
-import { CalendarDays, Clock3, Guitar, MessageSquare, Minus, Plus, Star, Target, X } from 'lucide-react';
+import { CalendarDays, Clock3, Guitar, MessageSquare, Minus, Plus, Star, Target } from 'lucide-react';
 import { useState } from 'react';
+import { SheetHeader } from './PracticeSheet';
 import { SongArtwork } from '@/components/SongArtwork';
 import type { PracticeTarget } from '@/lib/quest';
 import { stages, type Growth, type PracticeDetails } from '@/lib/growth';
@@ -74,8 +75,8 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
   };
 
   return (
-    <div className="studio-log fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="練習を記録">
-      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={busy?undefined:onClose} />
+    <div className="studio studio-log form-overlay fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label="練習を記録">
+      <div className="absolute inset-0 bg-black/60" onClick={busy?undefined:onClose} />
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -84,20 +85,12 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
             event.currentTarget.scrollTop=0;
           } else void save();
         }}
-        className="relative max-h-[94vh] max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border-t border-divider bg-surface pb-safe sm:rounded-lg sm:border"
+        className="sheet relative"
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-divider bg-surface px-4 py-3 backdrop-blur sm:px-5">
-          <div>
-            <h2 className="text-[length:var(--size-title)] font-bold text-primary">{isLivePractice ? 'ライブ練習を記録' : '練習を記録'}</h2>
-          </div>
-          <button type="button" disabled={busy} onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-primary" aria-label="閉じる">
-            <X className="h-5 w-5" />
-          </button>
-        </header>
-
-        <div className="space-y-6 px-4 py-5 sm:px-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-raised text-accent">
+        <SheetHeader title={isLivePractice ? 'ライブ練習を記録' : '練習を記録'} close={onClose} disabled={busy} />
+        <div className="space-y-5">
+          <div className="song card">
+            <div className="album">
               {isLivePractice ? (
                 <CalendarDays className="h-6 w-6" />
               ) : (
@@ -109,49 +102,52 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
                 />
               )}
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-lg font-semibold text-primary">{song.songName}</p>
-              <p className="truncate text-sm text-muted">{song.artist}</p>
+            <div className="copy">
+              <strong>{song.songName}</strong>
+              <small>{song.artist}</small>
             </div>
           </div>
 
           {review ? <div className="growth space-y-4">
-            <h3>今日の練習でできるようになったこと</h3>
-            {skills.map(k=><section key={k.code}>
-              <p className="font-semibold">{k.name} <small>{links.find(l=>l.code===k.code)?.roles.join('・')}</small></p>
-              <div className="g-options mt-2" role="group" aria-label={k.name}>
-                {stages.slice(0,k.category==='スタイル'?2:5).map((label,i)=>
-                  <button type="button" key={label} aria-pressed={(changes[k.code]??previous(k.code))===i}
-                    onClick={()=>setChanges({...changes,[k.code]:i})}>{label}</button>)}
-              </div>
-            </section>)}
+            <h2>今日の練習でできるようになったこと</h2>
+            <div className="card listcard">
+              {skills.map(k=><section className="skill" key={k.code}>
+                <p className="font-semibold">{k.name} <small>{links.find(l=>l.code===k.code)?.roles.join('・')}</small></p>
+                <div className="chips assessment mt-2" role="group" aria-label={k.name}>
+                  {stages.slice(0,k.category==='スタイル'?2:5).map((label,i)=>
+                    <button className="chip" type="button" key={label} aria-pressed={(changes[k.code]??previous(k.code))===i}
+                      onClick={()=>setChanges({...changes,[k.code]:i})}>{label}</button>)}
+                </div>
+              </section>)}
+            </div>
             <p className="text-secondary text-sm">安定：別の日にも原速で再現できた</p>
-            <button type="button" className="g-control" onClick={()=>setReview(false)}>記録に戻る</button>
+            <button type="button" className="secondary" onClick={()=>setReview(false)}>記録に戻る</button>
           </div> : <>
           <section>
-            <div className="mb-3 flex items-center gap-2 text-sm font-bold text-secondary">
+            <div className="mb-3 row text-base font-bold">
               <Clock3 className="h-4 w-4 text-accent" />
               練習時間
             </div>
-            <div className="flex items-center justify-center gap-2 border-y border-divider py-5 sm:gap-5">
-              <button type="button" onClick={() => adjustDuration(-5)} className="flex h-12 w-12 items-center justify-center rounded-full bg-raised text-secondary hover:bg-white/5" aria-label="5分減らす">
+            <div className="card center">
+              <button type="button" onClick={() => adjustDuration(-5)} className="circle tool" aria-label="5分減らす">
                 <Minus className="h-5 w-5" />
               </button>
               <div className="min-w-[112px] text-center">
                 <span className="text-[length:min(3rem,48px)] font-bold tabular-nums text-primary">{duration}</span>
                 <span className="ml-1 text-sm font-bold text-muted">分</span>
               </div>
-              <button type="button" onClick={() => adjustDuration(5)} className="flex h-12 w-12 items-center justify-center rounded-full bg-raised text-secondary hover:bg-white/5" aria-label="5分増やす">
+              <button type="button" onClick={() => adjustDuration(5)} className="circle tool" aria-label="5分増やす">
                 <Plus className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-4 overflow-hidden rounded-lg border border-divider">
+            <div className="mt-3 grid grid-cols-4 gap-1">
               {quickDurations.map((minutes) => (
                 <button
                   key={minutes}
                   type="button"
                   onClick={() => setDuration(minutes)}
-                  className={`min-h-11 border-l border-divider text-sm font-bold first:border-l-0 ${duration === minutes ? 'bg-accent text-canvas' : 'bg-raised text-secondary hover:bg-white/5'}`}
+                  className="chip"
+                  aria-pressed={duration === minutes}
                 >
                   {minutes}分
                 </button>
@@ -161,7 +157,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
 
           <section className="grid gap-4 sm:grid-cols-2">
             <label className="min-w-0">
-              <span className="mb-2 flex items-center gap-2 text-sm font-bold text-secondary">
+              <span className="mb-2 row text-base font-bold">
                 <CalendarDays className="h-4 w-4 text-secondary" />
                 練習日
               </span>
@@ -175,13 +171,13 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
               />
             </label>
             <div>
-              <p className="mb-2 flex items-center gap-2 text-sm font-bold text-secondary">
-                <Star className="h-4 w-4 text-rating" />
+              <p className="mb-2 row text-base font-bold">
+                <Star className="h-4 w-4 text-primary" />
                 手応え
               </p>
               <div className="flex min-h-12 items-center justify-between rounded-lg border border-divider bg-raised px-3">
                 {[1, 2, 3, 4, 5].map((value) => (
-                  <button key={value} type="button" onClick={() => setRating(value)} className={`flex h-11 w-11 items-center justify-center rounded-full ${value <= rating ? 'text-rating' : 'text-muted'}`} aria-label={`手応え${value}`}>
+                  <button key={value} type="button" onClick={() => setRating(value)} className={`flex h-11 w-11 items-center justify-center rounded-full ${value <= rating ? 'text-primary' : 'text-muted'}`} aria-label={`手応え${value}`}>
                     <Star className={`h-5 w-5 ${value <= rating ? 'fill-current' : ''}`} />
                   </button>
                 ))}
@@ -190,7 +186,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
           </section>
 
           <section>
-            <p className="mb-2 flex items-center gap-2 text-sm font-bold text-secondary">
+            <p className="mb-2 row text-base font-bold">
               <Target className="h-4 w-4 text-secondary" />
               練習内容
             </p>
@@ -200,7 +196,8 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
                   key={option}
                   type="button"
                   onClick={() => setFocus(option)}
-                  className={`min-h-11 rounded-lg border px-2 text-sm font-bold ${focus === option ? 'border-accent bg-raised text-accent' : 'border-divider bg-raised text-muted hover:border-muted'}`}
+                  className="chip"
+                  aria-pressed={focus === option}
                 >
                   {option}
                 </button>
@@ -208,7 +205,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
             </div>
           </section>
 
-          {growth && <details className="growth" open={Boolean(edit)}>
+          {growth && <details className="growth card" open={Boolean(edit)}>
             <summary className="cursor-pointer py-2 font-semibold">セクション・パート{skills.length?'・重点スキル':''}（任意）</summary>
             <div className="grid grid-cols-2 gap-2">
               <select aria-label="セクション" value={section} onChange={e=>setSection(e.target.value)}>
@@ -220,13 +217,13 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
                 {['バッキング','リード','両方','その他'].map(v=><option key={v}>{v}</option>)}
               </select>
             </div>
-            {skills.length>0 && <div className="g-options mt-3">{skills.map(k=>
-              <button key={k.code} type="button" aria-pressed={codes.includes(k.code)}
+            {skills.length>0 && <div className="chips mt-3">{skills.map(k=>
+              <button className="chip" key={k.code} type="button" aria-pressed={codes.includes(k.code)}
                 onClick={()=>setCodes(codes.includes(k.code)?codes.filter(c=>c!==k.code):[...codes,k.code])}>{k.name}</button>
             )}</div>}
           </details>}
           <label className="block">
-            <span className="mb-2 flex items-center gap-2 text-sm font-bold text-secondary">
+            <span className="mb-2 row text-base font-bold">
               <MessageSquare className="h-4 w-4 text-accent" />
               メモ
             </span>
@@ -244,10 +241,10 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
           </>}
         </div>
 
-        <footer className="sticky bottom-0 border-t border-divider bg-surface px-4 py-3 backdrop-blur sm:px-5">
-          {error && <p role="alert" className="mb-2 text-red-300">{error}</p>}
-          {review && <button type="button" disabled={busy} onClick={()=>void save(true)} className="min-h-11 w-full text-secondary">今回はスキップして記録</button>}
-          <button type="submit" disabled={busy} className="min-h-12 w-full rounded-full bg-accent px-5 text-base font-semibold text-canvas hover:brightness-110">
+        <footer className="sheet-footer">
+          {error && <p role="alert" className="mb-2 font-bold">{error}</p>}
+          {review && <button type="button" disabled={busy} onClick={()=>void save(true)} className="secondary mb-2">今回はスキップして記録</button>}
+          <button type="submit" disabled={busy} className="action-pill">
             {busy?'保存中…':edit?'変更を保存':review?'評価を更新して記録':formatPracticeDuration(duration)+'を記録する'}
           </button>
         </footer>

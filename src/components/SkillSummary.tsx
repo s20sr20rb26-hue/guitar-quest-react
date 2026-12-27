@@ -6,7 +6,9 @@ import {
   Crown,
   Disc3,
   Drum,
+  GitFork,
   Guitar,
+  List,
   Plus,
   Search,
   Trophy,
@@ -15,7 +17,7 @@ import {
 import type { Skill, Growth } from '@/lib/growth';
 import type { QuestState } from '@/lib/quest';
 import type { Song } from '@/types';
-import { Heading, Numbers, Segments } from './SongCard';
+import { Heading, NumberCard, Segments, SongInfo } from './SongCard';
 
 const axes = ['ピッキング', '左手', 'コード', 'リズム', 'リード', '表現'];
 const groups = [
@@ -27,7 +29,7 @@ const groups = [
   ['音楽性', '音作り'],
 ];
 
-function Radar({ growth }: { growth: Growth }) {
+function Radar({ growth, register }: { growth: Growth; register: () => void }) {
   const levels = groups.map((names, i) =>
     Math.max(
       0,
@@ -51,6 +53,9 @@ function Radar({ growth }: { growth: Growth }) {
   const low = levels.indexOf(Math.min(...levels));
   return (
     <figure className="card radar-card">
+      <button className="circle tool options" onClick={register} title="経験曲を登録" aria-label="経験曲を登録">
+        <Plus size={20} />
+      </button>
       <svg
         className="radar"
         role="img"
@@ -165,6 +170,7 @@ export function Experience({
   const [selected, setSelected] = useState(state.experiencedSongNos ?? []);
   const [search, setSearch] = useState('');
   const known = knownSongs(state, growth);
+  const matches = songs.filter((s) => (s.曲名 + ' ' + s.アーティスト).toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <>
       <label className="row search">
@@ -177,27 +183,25 @@ export function Experience({
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
-      <div className="sheet-list">
-        {songs
-          .filter((s) => (s.曲名 + ' ' + s.アーティスト).toLowerCase().includes(search.trim().toLowerCase()))
-          .map((s) => (
-            <label className="row skill" key={s.No}>
-              <span className="copy">
-                <strong>{s.曲名}</strong>
-                <small>{s.アーティスト}</small>
-              </span>
-              <input
-                type="checkbox"
-                disabled={known.has(s.No)}
-                checked={known.has(s.No) || selected.includes(s.No)}
-                onChange={(e) =>
-                  setSelected(e.target.checked ? [...selected, s.No] : selected.filter((n) => n !== s.No))
-                }
-              />
-            </label>
-          ))}
+      <div className="card listcard">
+        {!matches.length && <p className="empty" role="status">該当なし</p>}
+        {matches.map((s) => (
+          <label className="music" key={s.No}>
+            <div className="song">
+              <SongInfo song={s} />
+            </div>
+            <input
+              type="checkbox"
+              disabled={known.has(s.No)}
+              checked={known.has(s.No) || selected.includes(s.No)}
+              onChange={(e) =>
+                setSelected(e.target.checked ? [...selected, s.No] : selected.filter((n) => n !== s.No))
+              }
+            />
+          </label>
+        ))}
       </div>
-      <div className="sticky bottom-0 bg-[#161619] py-2">
+      <div className="sheet-footer">
         <button className="action-pill" onClick={() => save(selected)}>
           選択した曲を登録
         </button>
@@ -244,39 +248,17 @@ export function SkillSummary({
   const count = new Set([...knownSongs(state, growth), ...(state.experiencedSongNos ?? [])]).size;
   return (
     <>
-      <div className="between skills-header">
-        <h1>スキル</h1>
-        <button className="circle filled" onClick={register} title="経験曲を登録" aria-label="経験曲を登録">
-          <Plus />
-        </button>
-      </div>
-      <Radar growth={growth} />
-      <div className="card numbers">
-        <Numbers
-          values={[
-            [
-              '経験曲',
-              <>
-                {count}
-                <span>曲</span>
-              </>,
-              Disc3,
-            ],
-            [
-              '習得',
-              <>
-                {skills.filter(learned).length}
-                <span>種</span>
-              </>,
-              Trophy,
-            ],
-            ['累計XP', xp.toLocaleString('ja-JP'), Zap, xp >= 10000],
-          ]}
-        />
-      </div>
-      <button className="card tree-link between" onClick={() => tree(false)}>
-        <strong>スキルツリー</strong>
-        <span className="copy" />
+      <Radar growth={growth} register={register} />
+      <NumberCard
+        values={[
+          ['経験曲', <>{count}<span>曲</span></>, Disc3],
+          ['習得', <>{skills.filter(learned).length}<span>種</span></>, Trophy],
+          ['累計XP', xp.toLocaleString('ja-JP'), Zap, xp >= 10000],
+        ]}
+      />
+      <button className="card tree-link row" onClick={() => tree(false)}>
+        <span className="badge"><GitFork size={20} /></span>
+        <strong className="copy">スキルツリー</strong>
         <svg className="mini" viewBox="0 0 115 50" aria-hidden="true">
           <path
             d="M8 25H27Q34 25 34 18V15Q34 8 41 8H104M27 25Q34 25 34 32V35Q34 42 41 42H104"
@@ -286,7 +268,7 @@ export function SkillSummary({
           />
           <g fill="#fff">
             <circle cx="8" cy="25" r="5" />
-            <circle cx="60" cy="8" r="5" />
+            <circle cx="60" cy="8" r="5" fill="var(--action)" />
             <circle cx="60" cy="42" r="5" />
           </g>
           <circle cx="104" cy="8" r="5" fill="var(--next)" />
@@ -294,16 +276,12 @@ export function SkillSummary({
         </svg>
         <ChevronRight size={17} />
       </button>
-      <Heading title="練習中のスキル" link="すべて見る" onClick={() => tree(true)} />
-      {active.length ? (
-        <div className="card list">
-          {active.slice(0, 3).map((k) => (
-            <SkillRow key={k.code} item={k} growth={growth} doing open={() => open(k)} />
-          ))}
-        </div>
-      ) : (
-        <small>練習中のスキルはまだありません</small>
-      )}
+      <Heading title="練習中のスキル" action={{ label: 'スキル一覧', icon: List, onClick: () => tree(true) }} />
+      <div className="card listcard">
+        {active.length ? active.slice(0, 3).map((k) => (
+          <SkillRow key={k.code} item={k} growth={growth} doing open={() => open(k)} />
+        )) : <p className="empty">練習中のスキルはまだありません</p>}
+      </div>
       {next && (
         <>
           <Heading title="次の挑戦" />

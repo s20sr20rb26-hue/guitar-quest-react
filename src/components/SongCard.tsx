@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronRight, CircleCheck, Plus, type LucideIcon } from 'lucide-react';
+import { Check, CircleCheck, Plus, type LucideIcon } from 'lucide-react';
 import type { Song } from '@/types';
 import type { Growth } from '@/lib/growth';
 import { recommendations } from '@/lib/growth';
@@ -77,9 +77,20 @@ export function Segments({ level, difficulty = false }: { level: number; difficu
   );
 }
 
-export function Numbers({ values }: { values: [string, ReactNode, LucideIcon?, boolean?][] }) {
+export function Difficulty({ level }: { level: number }) {
   return (
-    <div className="stats">
+    <span className="difficulty-label">
+      <Segments level={level} difficulty />
+      <span aria-hidden="true">Lv.{level}</span>
+    </span>
+  );
+}
+
+export type Metric = [string, ReactNode, LucideIcon?, boolean?];
+
+export function Numbers({ values }: { values: Metric[] }) {
+  return (
+    <div className={'stats' + (values.length === 4 ? ' four' : '')}>
       {values.map(([label, value, Icon, long]) => (
         <div className="stat" key={label}>
           <div className="center">
@@ -93,14 +104,19 @@ export function Numbers({ values }: { values: [string, ReactNode, LucideIcon?, b
   );
 }
 
-export function Heading({ title, link, onClick }: { title: string; link?: string; onClick?: () => void }) {
+export function NumberCard({ values }: { values: Metric[] }) {
+  return <div className="card numbers"><Numbers values={values} /></div>;
+}
+
+type SectionAction = { label: string; icon: LucideIcon; onClick: () => void };
+
+export function Heading({ title, action }: { title: string; action?: SectionAction }) {
   return (
     <div className="section">
       <h2>{title}</h2>
-      {link && (
-        <button className="link" onClick={onClick}>
-          {link}
-          <ChevronRight size={14} />
+      {action && (
+        <button className="circle tool" onClick={action.onClick} aria-label={action.label} title={action.label}>
+          <action.icon size={16} />
         </button>
       )}
     </div>
@@ -128,7 +144,7 @@ export function QueueButton({
   const title = current ? '挑戦中' : added ? 'クエストリストから外す' : 'クエストに追加';
   return (
     <button
-      className={(full ? 'action-pill compact' : 'circle plus') + (added ? ' added' : '')}
+      className={(full ? 'action-pill' : 'circle tool plus') + (added ? ' added' : '')}
       aria-label={song.曲名 + '：' + title}
       title={title}
       aria-pressed={added}
@@ -141,36 +157,51 @@ export function QueueButton({
   );
 }
 
-export function SongCard({ song, actions }: { song: Song; actions: SongActions }) {
+export function SongList({ songs, actions }: { songs: Song[]; actions: SongActions }) {
+  return (
+    <div className="card listcard">
+      {songs.length ? songs.map((song) => (
+        <SongCard key={song.No} song={song} actions={actions} />
+      )) : <p className="empty" role="status">該当なし</p>}
+    </div>
+  );
+}
+
+function SongCard({ song, actions }: { song: Song; actions: SongActions }) {
   return (
     <div className="music">
       <button className="song" onClick={() => actions.onDetail(song)}>
-        <Album song={song} />
-        <div className="copy">
-          <strong>
-            {song.曲名}
-            {actions.state.completedSongNos.includes(song.No) && (
-              <CircleCheck aria-label="習得済み" size={15} className="ml-1 inline" />
-            )}
-          </strong>
-          <small>{song.アーティスト}</small>
-          <Segments level={song.Lv} difficulty />
-        </div>
+        <SongInfo song={song} complete={actions.state.completedSongNos.includes(song.No)} />
       </button>
       <QueueButton song={song} actions={actions} />
     </div>
   );
 }
 
-export function Tags({ song }: { song: Song }) {
-  const tags = [...new Set([song.主スキル, song.習得スキル].join('・').split('・').filter(Boolean))];
+export function SongInfo({ song, hero = false, complete = false }: {
+  song: Song;
+  hero?: boolean;
+  complete?: boolean;
+}) {
   return (
-    <div className="tags">
-      {tags.slice(0, 2).map((tag) => (
-        <span key={tag}>{tag}</span>
-      ))}
-    </div>
+    <>
+      <Album song={song} hero={hero} />
+      <div className="copy">
+        <strong>
+          {song.曲名}
+          {complete && <CircleCheck aria-label="習得済み" size={15} className="ml-1 inline" />}
+        </strong>
+        <small>{song.アーティスト}</small>
+        <Tags song={song} />
+        {!hero && <Difficulty level={song.Lv} />}
+      </div>
+    </>
   );
+}
+
+function Tags({ song }: { song: Song }) {
+  const tags = [...new Set([song.主スキル, song.習得スキル].join('・').split('・').filter(Boolean))];
+  return tags.length ? <span className="tags" title={tags.join(' · ')}>{tags.slice(0, 2).join(' · ')}</span> : null;
 }
 
 export function SongDetail({
@@ -199,19 +230,14 @@ export function SongDetail({
   const missing = canPlaySong(song, state.skillLevels).missing;
   return (
     <>
-      <div className="song">
-        <Album song={song} hero />
-        <div className="copy">
-          <strong>{song.曲名}</strong>
-          <small>{song.アーティスト}</small>
-          <Tags song={song} />
-        </div>
+      <div className="song card">
+        <SongInfo song={song} hero />
       </div>
-      <Numbers
+      <NumberCard
         values={[
           ['難易度', 'Lv.' + song.Lv],
           ['獲得XP', xp ?? '－'],
-          ['一致度', score == null ? '－' : score + '%'],
+          ['マッチ度', score == null ? '－' : score + '%'],
         ]}
       />
       <button className="action-pill" onClick={current ? onLog : onPick}>
@@ -227,32 +253,34 @@ export function SongDetail({
       <button className="secondary" onClick={current ? onChange : onLog}>
         {current ? '別の曲に変更' : '練習を記録する'}
       </button>
-      <button className="row mx-auto my-4 min-h-11" aria-pressed={complete} onClick={onComplete}>
+      <button className="secondary" aria-pressed={complete} onClick={onComplete}>
         <CircleCheck size={18} fill={complete ? 'white' : 'none'} color={complete ? 'black' : 'white'} />
         {complete ? '習得済み' : '習得済みにする'}
       </button>
-      <details className="pb-2 text-sm">
+      <details className="card mt-4 text-sm">
         <summary className="cursor-pointer py-2">楽曲情報・スキル</summary>
-        {[
-          ['カテゴリ', song.推奨ルート],
-          ['ルーツ', song.ルーツ],
-          ['適性', song.エチュード適性],
-          ['定番度', song.ジャンル定番度],
-          ['主スキル', song.主スキル],
-          ['習得スキル', song.習得スキル],
-          ['必須スキル', song.必須スキル],
-          ['未習得', missing.join('・')],
-          ['練習ポイント', song.練習ポイント],
-          ['壁', song.壁],
-          ['次候補', song.次候補],
-        ].map(([k, v]) =>
-          v ? (
-            <div className="py-1" key={k}>
-              <span className="mr-3 text-muted">{k}</span>
-              {v}
-            </div>
-          ) : null,
-        )}
+        <div className="listcard">
+          {[
+            ['カテゴリ', song.推奨ルート],
+            ['ルーツ', song.ルーツ],
+            ['適性', song.エチュード適性],
+            ['定番度', song.ジャンル定番度],
+            ['主スキル', song.主スキル],
+            ['習得スキル', song.習得スキル],
+            ['必須スキル', song.必須スキル],
+            ['未習得', missing.join('・')],
+            ['練習ポイント', song.練習ポイント],
+            ['壁', song.壁],
+            ['次候補', song.次候補],
+          ].map(([k, v]) =>
+            v ? (
+              <div className="row skill" key={k}>
+                <span className="muted">{k}</span>
+                <span className="copy">{v}</span>
+              </div>
+            ) : null,
+          )}
+        </div>
         {song.一言説明}
         {song.参考動画URL && (
           <a className="link" href={song.参考動画URL} target="_blank" rel="noopener noreferrer">

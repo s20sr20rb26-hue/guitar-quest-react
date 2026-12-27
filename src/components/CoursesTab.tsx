@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { SKILL_CATEGORIES } from '@/data/songs';
 import type { Song } from '@/types';
-import { SongCard, type SongActions } from './SongCard';
+import { SongList, type SongActions } from './SongCard';
 
 function normalize(value: string) {
   return value
@@ -30,31 +30,30 @@ export function CoursesTab({ songs, actions }: { songs: Song[]; actions: SongAct
   });
   return (
     <>
-      <div className="between">
-        <h1>曲</h1>
+      <div className="library-search row">
+        <label className="row search">
+          <Search size={19} />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="曲名・アーティスト・技術で検索"
+            placeholder="曲名・アーティスト・技術"
+          />
+        </label>
         <button
-          className="circle"
+          className="circle tool relative"
           aria-expanded={filters}
           aria-label="絞り込み"
           title="絞り込み"
           onClick={() => setFilters(!filters)}
         >
-          <SlidersHorizontal size={20} />
-          {(genre || root || tech !== 'all' || hide) && <span className="size-1.5 rounded-full bg-white" />}
+          <SlidersHorizontal size={17} />
+          {(genre || root || tech !== 'all' || hide) && <span className="absolute top-0 right-0 size-1.5 rounded-full bg-white" />}
         </button>
       </div>
-      <label className="row search">
-        <Search size={19} />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="曲名・アーティスト・技術で検索"
-          placeholder="曲名・アーティスト・技術"
-        />
-      </label>
       {filters && (
-        <div className="growth grid gap-2 py-3">
+        <div className="card growth grid gap-2">
           <select aria-label="カテゴリ" value={genre} onChange={(e) => setGenre(e.target.value)}>
             <option value="">全カテゴリ</option>
             {[...new Set(songs.map((s) => s.推奨ルート).filter(Boolean))].map((g) => (
@@ -92,12 +91,7 @@ export function CoursesTab({ songs, actions }: { songs: Song[]; actions: SongAct
           </div>
         </div>
       )}
-      <div>
-        {matches.map((song) => (
-          <SongCard key={song.No} song={song} actions={actions} />
-        ))}
-      </div>
-      {!matches.length && <p className="empty">該当する曲がありません</p>}
+      <SongList songs={matches} actions={actions} />
     </>
   );
 }

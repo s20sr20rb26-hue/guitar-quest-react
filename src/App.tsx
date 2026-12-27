@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Share2, Volume2, X } from 'lucide-react';
+import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Share2, Volume2 } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import type { Session } from '@supabase/supabase-js';
 import type { Song, AppTab } from '@/types';
@@ -22,7 +22,7 @@ import { QuestHub } from '@/components/QuestHub';
 import { useGrowth } from '@/lib/useGrowth';
 import { catalog, toSession, resolveSong, profileItems, type PracticeDetails } from '@/lib/growth';
 import { ShareGrowth } from '@/components/GrowthProfile';
-import { PracticeSheet, WeekHistory } from '@/components/PracticeSheet';
+import { PracticeSheet, SheetHeader, WeekHistory } from '@/components/PracticeSheet';
 import { dayNumber, practiceWeek } from '@/lib/practiceWeek';
 import { HistoryTab } from '@/components/HistoryTab';
 import { LogSessionModal } from '@/components/LogSessionModal';
@@ -748,7 +748,7 @@ function App() {
       {panel==='week' && <WeekHistory state={state} close={()=>setPanel(null)}
         openHistory={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('history')}}/>}
       {panel==='notice' && <PracticeSheet title="通知" close={()=>setPanel(null)}>
-        <p>{!state.weeklySongNo?'今週のおすすめ曲が届いています。':practiced?'今日の課題を達成しました。':'今日の課題が届いています。'}</p>
+        <p className="card">{!state.weeklySongNo?'今週のおすすめ曲が届いています。':practiced?'今日の課題を達成しました。':'今日の課題が届いています。'}</p>
         <button className="action-pill" onClick={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('quest')}}>クエストを見る</button>
       </PracticeSheet>}
       {shareNotice && (
@@ -758,34 +758,20 @@ function App() {
       )}
 
       {showInstallPrompt && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4" role="presentation">
+        <div className="studio form-overlay fixed inset-0 z-[80] flex items-end justify-center bg-black/60" role="presentation">
           <section
-            className="w-full rounded-t-xl border border-divider max-h-[94dvh] overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-xl sm:p-6"
+            className="sheet"
             role="dialog"
             aria-modal="true"
             aria-labelledby="install-app-title"
           >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-accent text-canvas">
-                <Guitar className="h-7 w-7" />
-              </div>
-              <button
-                type="button"
-                onClick={dismissInstallPrompt}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-primary"
-                aria-label="閉じる"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <h2 id="install-app-title" className="mt-5 text-[length:var(--size-title)] font-bold text-primary">Guitar Questをアプリに</h2>
+            <SheetHeader title="Guitar Questをアプリに" id="install-app-title" close={dismissInstallPrompt} />
             <p className="mt-2 text-base leading-relaxed text-secondary">
               ホーム画面からすぐ開けて、ブラウザのバーなしで練習に集中できます。
             </p>
 
             {!installPrompt && (
-              <div className="mt-5 flex items-start gap-3 rounded-lg bg-raised p-4">
+              <div className="mt-5 card flex items-start gap-3">
                 {isIosDevice ? (
                   <Share2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
                 ) : (
@@ -807,7 +793,7 @@ function App() {
                 <button
                   type="button"
                   onClick={installApp}
-                  className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-canvas hover:brightness-110"
+                  className="action-pill"
                 >
                   <Download className="h-5 w-5" />
                   アプリをダウンロード
@@ -816,7 +802,7 @@ function App() {
               <button
                 type="button"
                 onClick={dismissInstallPrompt}
-                className="min-h-11 rounded-full px-5 text-sm font-semibold text-secondary hover:bg-white/5 hover:text-primary"
+                className="secondary"
               >
                 {installPrompt ? 'あとで' : '閉じる'}
               </button>
