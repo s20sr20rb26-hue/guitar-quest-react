@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><linearGradient id="sky" x2="0.2" y2="1"><stop stop-color="#497e93"/><stop offset=".55" stop-color="#a7c8c4"/><stop offset="1" stop-color="#f0d4a0"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#398989"/><stop offset="1" stop-color="#195750"/></linearGradient><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter></defs>
+<rect width="200" height="200" fill="url(#sky)"/>
+<circle cx="150" cy="80" r="23" fill="#f4dda9" opacity=".88"/>
+<g fill="#f5e8ce" opacity=".8"><ellipse cx="42" cy="67" rx="55" ry="6"/><ellipse cx="23" cy="59" rx="19" ry="12"/><ellipse cx="48" cy="62" rx="22" ry="10"/><ellipse cx="29" cy="50" rx="12" ry="15"/></g>
+<path d="M0 107Q30 100 64 104T120 105Q150 94 200 102V125H0" fill="#6d9990"/>
+<path d="M0 110H200V200H0" fill="url(#sea)"/>
+<path d="M0 114h5" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M37 121h7" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M74 128h9" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M111 135h11" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M148 142h13" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M185 149h15" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M29 120h17" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M66 127h19" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M103 134h21" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M140 141h5" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M177 148h7" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M21 119h9" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M58 126h11" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M95 133h13" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M132 140h15" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M169 147h17" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M13 118h19" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M50 125h21" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M87 132h5" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M124 139h7" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/><path d="M161 146h9" stroke="#d5e0c0" opacity=".36" stroke-width=".6"/>
+<path d="M0 130Q46 119 91 144L200 155V200H0" fill="#426f5e"/>
+<path d="M200 127Q170 134 142 149L113 161L200 177Z" fill="#31584c"/>
+<path d="M113 145L181 200H3Z" fill="#b6aa8c"/>
+<path d="M115 147L162 200H29Z" fill="#797d71"/>
+<path d="M0 130L58 148 24 200H0Z" fill="#214d3e"/>
+<path d="M200 137L160 153 187 200H200Z" fill="#1d473c"/>
+<g stroke="#243f3b" fill="none"><path d="M28 200L35 65" stroke-width="3"/><path d="M23 77L48 79M25 84L44 86" stroke-width="1.6"/><path d="M78 165L81 110M73 115L88 116" stroke-width="1.5"/><path d="M-5 50Q15 70 35 75Q50 98 81 115L112 136M-5 60Q15 78 35 82Q53 104 81 120L112 138" stroke-width=".8"/></g>
+<g fill="#162d2b"><circle cx="112" cy="146" r="2.2"/><path d="M110 149h4l1 9h-6zM110 157l-2 8h2l2-6 2 6h2l-2-8z"/><rect x="114" y="137" rx="2" width="3" height="18" transform="rotate(13 115 146)"/></g>
+<rect width="200" height="200" filter="url(#grain)" opacity=".13"/>
+<text x="100" y="20" font-family="Georgia,serif" letter-spacing="3" font-size="7" fill="#f5e9cf" text-anchor="middle">MONGOL800</text>
+<text x="100" y="33" font-family="serif" font-size="6" fill="#f5e9cf" text-anchor="middle" letter-spacing="2">小さな恋のうた</text>
+</svg>

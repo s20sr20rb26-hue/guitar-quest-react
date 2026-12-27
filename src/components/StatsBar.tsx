@@ -108,7 +108,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
             <ArrowLeft className="h-6 w-6" />
           </button>
           <div className="min-w-0">
-            <p className="text-xs font-black text-emerald-400">記録</p>
+            <p className="text-xs font-black text-primary">記録</p>
             <h2 className="truncate text-xl font-black text-white">身についたスキル</h2>
           </div>
         </header>
@@ -118,7 +118,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
             <p className="text-sm font-bold text-zinc-500">習得・登録済み</p>
             <p className="mt-1 text-2xl font-black text-white">{learnedSkills.length}個</p>
           </div>
-          <BadgeCheck className="h-9 w-9 text-emerald-400" />
+          <BadgeCheck className="h-9 w-9 text-primary" />
         </div>
 
         {learnedSkills.length === 0 ? (
@@ -153,7 +153,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
                           <span
                             key={step}
                             className={
-                              (step <= displayLevel ? 'bg-emerald-400' : 'bg-zinc-800') +
+                              (step <= displayLevel ? 'bg-white' : 'bg-zinc-800') +
                               ' h-1.5 flex-1 rounded-full'
                             }
                           />
@@ -162,7 +162,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-black text-emerald-400">Lv.{level}</p>
+                        <p className="text-sm font-black text-primary">Lv.{level}</p>
                         <p className="mt-0.5 text-xs text-muted">{growth?'推定':getSkillLevelLabel(level)}</p>
                       </div>
                       <ChevronRight
@@ -177,7 +177,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
                   {selected && (
                     <div className="pb-4">
                       {selectedSkillData && selectedSkillData.relatedSongs.length > 0 ? (
-                        <div className="divide-y divide-zinc-900 border-l-2 border-emerald-500 pl-3">
+                        <div className="divide-y divide-zinc-900 border-l-2 border-accent pl-3">
                           {selectedSkillData.relatedSongs.map((song) => (
                             <div key={song.No} className="flex items-center gap-3 py-3">
                               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-zinc-900 text-xs font-black text-zinc-500">
@@ -213,7 +213,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
       label: '習得曲',
       value: String(completedSongs.length),
       sub: '/ ' + total,
-      color: 'text-emerald-400',
+      color: 'text-primary',
     },
     {
       key: 'playable' as const,
@@ -241,7 +241,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
 
   const listSongs = openList === 'completed' ? completedSongs : playableSongs;
   const listTitle = openList === 'completed' ? '習得曲' : '演奏可能曲';
-  const listColor = openList === 'completed' ? 'text-emerald-400' : 'text-amber-400';
+  const listColor = openList === 'completed' ? 'text-primary' : 'text-amber-400';
 
   return (
     <div>
@@ -303,7 +303,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
         onClick={openSkillPage}
         className="mt-3 flex min-h-20 w-full items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-left transition hover:border-slate-700 hover:bg-slate-900/70"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-400/10 text-emerald-400">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-primary">
           <BadgeCheck className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
@@ -311,7 +311,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
           <span className="mt-0.5 block text-sm text-secondary">技術と関連曲を確認</span>
         </span>
         <span className="shrink-0 text-right">
-          <span className="block text-lg font-black text-emerald-400">{learnedSkills.length}</span>
+          <span className="block text-lg font-black text-primary">{learnedSkills.length}</span>
           <span className="block text-[11px] font-bold text-slate-600">スキル</span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-slate-600" />

@@ -74,7 +74,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <div className="studio-log fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="練習を記録">
       <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={busy?undefined:onClose} />
       <form
         onSubmit={(event) => {
@@ -97,7 +97,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
 
         <div className="space-y-6 px-4 py-5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-emerald-950 text-accent">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-raised text-accent">
               {isLivePractice ? (
                 <CalendarDays className="h-6 w-6" />
               ) : (
@@ -240,7 +240,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
             />
           </label>
           {edit ? <p className="text-sm text-secondary">{shared?'タイムラインの投稿も更新されます':'非公開'}</p> :
-            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-emerald-400" checked={shared} onChange={e=>setShared(e.target.checked)}/>練習記録をタイムラインに共有</label>}
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-white" checked={shared} onChange={e=>setShared(e.target.checked)}/>練習記録をタイムラインに共有</label>}
           </>}
         </div>
 

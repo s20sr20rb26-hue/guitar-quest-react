@@ -57,6 +57,9 @@ export interface LivePlan {
 }
 
 export interface QuestState {
+  questQueue?: number[];
+  experiencedSongNos?: number[];
+  lastTaskSeen?: string;
   recentQuests?: number[];
   completedSongNos: number[];
   currentGoal: string | null;
@@ -133,6 +136,7 @@ export function claimLegacy(userId:string, accept:boolean) {
   }
   const old=loadState();
   const merged={...old,
+    questQueue:saved.questQueue,experiencedSongNos:saved.experiencedSongNos,lastTaskSeen:saved.lastTaskSeen,
     completedSongNos:[...new Set([...old.completedSongNos,...saved.completedSongNos])],
     sessions:[...saved.sessions,...old.sessions.filter(s=>!saved.sessions.some(t=>t.id===s.id))],
     livePlans:[...old.livePlans,...saved.livePlans.filter(p=>!old.livePlans.some(t=>t.id===p.id) && (p.title!=='次のライブ'||p.externalSongs.length||p.songNos.length||p.date))],
@@ -162,6 +166,9 @@ export function loadState(userId?: string): QuestState {
 
       return {
         recentQuests: parsed.recentQuests ?? [],
+        questQueue: parsed.questQueue ?? [],
+        experiencedSongNos: parsed.experiencedSongNos ?? [],
+        lastTaskSeen: parsed.lastTaskSeen,
         completedSongNos: parsed.completedSongNos ?? [],
         currentGoal: parsed.currentGoal ?? null,
         favoriteRoutes: parsed.favoriteRoutes ?? [],

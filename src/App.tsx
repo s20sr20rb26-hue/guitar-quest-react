@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { CalendarDays, Download, Guitar, History, Library, ListMusic, MoreVertical, RefreshCw, Share2, Sparkles, X } from 'lucide-react';
+import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Share2, Volume2, X } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import type { Session } from '@supabase/supabase-js';
 import type { Song, AppTab } from '@/types';
@@ -22,7 +22,8 @@ import { QuestHub } from '@/components/QuestHub';
 import { useGrowth } from '@/lib/useGrowth';
 import { catalog, toSession, resolveSong, profileItems, type PracticeDetails } from '@/lib/growth';
 import { ShareGrowth } from '@/components/GrowthProfile';
-import { CoursesTab } from '@/components/CoursesTab';
+import { PracticeSheet, WeekHistory } from '@/components/PracticeSheet';
+import { dayNumber, practiceWeek } from '@/lib/practiceWeek';
 import { HistoryTab } from '@/components/HistoryTab';
 import { LogSessionModal } from '@/components/LogSessionModal';
 import { SkillsTab } from '@/components/SkillsTab';
@@ -60,7 +61,24 @@ function App() {
   const [owner,setOwner]=useState('');
   const [legacy,setLegacy]=useState(false);
   const [celebrate,setCelebrate]=useState<string[]>([]);
-  const [tab, setTab] = useState<AppTab>('timeline');
+  const [pendingReward,setPendingReward]=useState<string[]>([]);
+  useEffect(()=>{
+    if(!pendingReward.length)return;
+    const timer=window.setTimeout(()=>{
+      setCelebrate(pendingReward);
+      setPendingReward([]);
+    },1100);
+    return ()=>window.clearTimeout(timer);
+  },[pendingReward]);
+  const [tab, setTab] = useState<AppTab>('quest');
+  const [panel,setPanel]=useState<'week'|'notice'|null>(null);
+  const [today,setToday]=useState(()=>dayNumber(new Date()));
+  useEffect(()=>{
+    const refresh=()=>setToday(dayNumber(new Date()));
+    const timer=window.setInterval(refresh,60000);
+    window.addEventListener('focus',refresh);
+    return ()=>{ window.clearInterval(timer); window.removeEventListener('focus',refresh); };
+  },[]);
   const [logTarget, setLogTarget] = useState<PracticeTarget | null>(null);
   const [authSession, setAuthSession] = useState<Session | null>(null);
   const uid=authSession?.user.id;
@@ -100,9 +118,11 @@ function App() {
     setLegacy(Boolean(uid && legacyAvailable(uid)));
     setLogTarget(null);
     setCelebrate([]);
+    setPendingReward([]);
     setShowProfileEditor(false);
     setProfile(null);
-    setTab('timeline');
+    setPanel(null);
+    setTab('quest');
     setShareNotice('');
   },[uid]);
   useEffect(() => {
@@ -288,7 +308,8 @@ function App() {
   }, []);
 
   const setWeeklySong = useCallback((songNo: number) => {
-    setState((prev) => ({ ...prev, weeklySongNo: songNo, weekStartedAt: new Date().toISOString() }));
+    setState((prev) => ({ ...prev, weeklySongNo: songNo, weekStartedAt: new Date().toISOString(),
+      questQueue:(prev.questQueue??[]).filter(no=>no!==songNo), lastTaskSeen:undefined }));
   }, []);
 
   const selectLivePlan = useCallback((id: string) => {
@@ -405,7 +426,9 @@ function App() {
   }, []);
 
   const openPracticeLog = useCallback((target: PracticeTarget) => {
-    pushAppHistoryView('practice-log', { practiceTarget:target.edit?null:target, owner:uid });
+    document.documentElement.style.setProperty('--sheet-origin',window.scrollY+window.innerHeight/2+'px');
+    const open=getAppHistoryState().guitarQuestView==='quest-sheet'?replaceAppHistoryView:pushAppHistoryView;
+    open('practice-log', { practiceTarget:target.edit?null:target, owner:uid });
     setLogTarget(target);
   }, [uid]);
 
@@ -477,7 +500,8 @@ function App() {
           const level=after?.skill_level??0, old=before?.skill_level??0;
           return xp>0||level>old?[k.name+(level>old?'  Lv.'+old+' → Lv.'+level:'')+(xp>0?'  +'+xp+' XP':'')]:[];
         });
-        setCelebrate(changesText);
+        if(tab==='quest')setPendingReward(changesText);
+        else setCelebrate(changesText);
         if(!changesText.length) setShareNotice(!updated?'保存済み。集計を再読み込みしてください':details.shared?'練習記録を共有しました':'練習記録を非公開で保存しました');
         return;
       }
@@ -509,7 +533,7 @@ function App() {
           setShareNotice('記録は保存しましたが、タイムラインへの共有に失敗しました');
         });
     },
-    [authSession, closePracticeLog, logTarget,growth,mutate,SONGS]
+    [authSession, closePracticeLog, logTarget,growth,mutate,SONGS,tab]
   );
 
   const deleteSession = useCallback((id: string) => {
@@ -542,11 +566,11 @@ function App() {
     setState((prev) => ({ ...prev, skillLevels: { ...DEFAULT_SKILL_LEVELS } }));
   }, []);
 
-  const tabs: { key: AppTab; label: string; icon: typeof Sparkles }[] = [
-    { key: 'timeline', label: 'タイムライン', icon: ListMusic },
-    { key: 'quest', label: 'クエスト', icon: Sparkles },
-    { key: 'courses', label: '曲', icon: Library },
-    { key: 'live', label: 'ライブ', icon: CalendarDays },
+  const tabs: { key: AppTab; label: string; icon: typeof Flag }[] = [
+    { key: 'timeline', label: 'タイムライン', icon: House },
+    { key: 'quest', label: 'クエスト', icon: Flag },
+    { key: 'courses', label: '曲', icon: Music },
+    { key: 'live', label: 'ライブ', icon: Guitar },
     { key: 'history', label: '記録', icon: History },
   ];
 
@@ -568,14 +592,27 @@ function App() {
     ? {...logTarget,songNo:resolveSong(SONGS,logTarget.songName,logTarget.artist)}:logTarget;
 
   const displayName = profile?.username || String(authSession.user.user_metadata.username || authSession.user.email?.split('@')[0] || 'ギタリスト');
+  const openTab=(next:AppTab)=>{
+    setTab(next);
+    setShareNotice('');
+    window.scrollTo(0,0);
+  };
+  const studio=tab==='quest'||tab==='courses';
+  const taskId=today+':'+state.weeklySongNo;
+  const practiced=practiceWeek(state,today).done;
+  const taskRead=practiced||state.lastTaskSeen===taskId;
   const navItems = tabs.map(({ key, label, icon: Icon }) => (
     <button
       key={key}
       type="button"
-      onClick={() => setTab(key)}
-      aria-current={tab === key ? 'page' : undefined}
+      className={'nav-'+key}
+      aria-label={key==='courses'?'曲ライブラリ':label}
+      title={key==='courses'?'曲ライブラリ':label}
+      onClick={() => key==='history' && tab!=='history' && window.matchMedia('(max-width:639px)').matches ? setPanel('week') : openTab(key)}
+      aria-current={(panel==='week'?'history':tab) === key ? 'page' : undefined}
     >
-      <Icon size={23} strokeWidth={1.9} aria-hidden="true" />
+      <Icon size={22} strokeWidth={1.85} aria-hidden="true" />
+      {key==='live' && <Volume2 className="sound" aria-hidden="true" size={17}/>}
       <span>{label}</span>
     </button>
   ));
@@ -585,10 +622,10 @@ function App() {
     (tab === 'live' && liveDetailOpen);
 
   return (
-    <div className="app-shell min-h-screen bg-canvas text-primary">
-      <div className="relative">
+    <div className={'app-shell min-h-screen bg-canvas text-primary'+(studio?' studio-screen':'')}>
+      <div className={'relative app-surface'+(selectedLog?' logging':'')}>
         {!focusedViewOpen && (
-          <header className="app-header sticky top-0 z-40 bg-canvas pt-safe">
+          <header className={'app-header pt-safe '+(studio?'relative':'sticky top-0 z-40 bg-canvas')}>
             <div className="app-toolbar">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-canvas">
@@ -598,6 +635,11 @@ function App() {
               </div>
               <nav className="desktop-nav" aria-label="メイン">{navItems}</nav>
               <div className="flex shrink-0 items-center">
+                {studio && <button className={'app-action task-bell'+(taskRead?'':' unread')} title="通知"
+                  aria-label={taskRead?'通知':'通知、未読あり'} onClick={()=>{
+                    setState(prev=>({...prev,lastTaskSeen:taskId}));
+                    setPanel('notice');
+                  }}><Bell size={21}/></button>}
                 {tab === 'timeline' && (
                   <button
                     type="button"
@@ -625,7 +667,7 @@ function App() {
           </header>
         )}
 
-        <main className={tab === 'timeline' ? 'timeline-main' : 'mx-auto max-w-6xl px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-10'}>
+        <main className={studio?'studio-main':tab === 'timeline' ? 'timeline-main' : 'mx-auto max-w-6xl px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-10'}>
           {legacy && !focusedViewOpen && <section className="growth mx-auto mb-3 max-w-xl bg-surface p-4">
             <h3>この端末の旧データを引き継ぎますか？</h3>
             <p className="my-2 text-sm text-secondary">以前の記録とクエストが自分のものなら、{displayName} の端末データに追加できます。自動投稿はありません。</p>
@@ -651,8 +693,19 @@ function App() {
             />
           )}
 
-          {tab === 'quest' && (
+          {studio && (
             <QuestHub
+              key={tab}
+              recording={Boolean(selectedLog)}
+              library={tab==='courses'}
+              today={today}
+              onTab={openTab}
+              onWeek={()=>setPanel('week')}
+              onQueue={no=>setState(prev=>{
+                const list=prev.questQueue??[];
+                return {...prev,questQueue:list.includes(no)?list.filter(n=>n!==no):[...list,no]};
+              })}
+              onExperience={ids=>setState(prev=>({...prev,experiencedSongNos:ids}))}
               growth={growth}
               manage={async(action,payload)=>{await mutate('gq_manage',{action,payload});}}
               songs={SONGS}
@@ -663,9 +716,6 @@ function App() {
               onSetFavoriteRoutes={setFavoriteRoutes}
               onSetWeeklySong={setWeeklySong}
             />
-          )}
-          {tab === 'courses' && (
-            <CoursesTab songs={SONGS} state={state} onToggleComplete={toggleComplete} onLogSession={logSession} />
           )}
           {tab === 'live' && (
             <LiveTab
@@ -695,6 +745,12 @@ function App() {
         </main>
       </div>
 
+      {panel==='week' && <WeekHistory state={state} close={()=>setPanel(null)}
+        openHistory={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('history')}}/>}
+      {panel==='notice' && <PracticeSheet title="通知" close={()=>setPanel(null)}>
+        <p>{!state.weeklySongNo?'今週のおすすめ曲が届いています。':practiced?'今日の課題を達成しました。':'今日の課題が届いています。'}</p>
+        <button className="action-pill" onClick={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('quest')}}>クエストを見る</button>
+      </PracticeSheet>}
       {shareNotice && (
         <div className={`fixed left-1/2 top-4 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg px-4 py-3 text-center text-[length:var(--size-secondary)] font-medium ${shareNotice.includes('失敗') ? 'bg-red-950 text-red-100' : 'border border-divider bg-surface text-primary'}`} role="status">
           {shareNotice}

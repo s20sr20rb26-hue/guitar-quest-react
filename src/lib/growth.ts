@@ -154,6 +154,7 @@ export function recommendations(
   mode: Mode,
   focus?: string,
   manual = false,
+  includeLearned = false,
 ) {
   const { stats, links, config } = data;
   const completed = new Set(state.completedSongNos);
@@ -195,7 +196,7 @@ export function recommendations(
                   (r.stage === 1 && data.skills.some((k) => k.code === l.code && k.category === 'スタイル'))),
             ),
           ));
-      if (learned && mode !== '復習') return [];
+      if (learned && mode !== '復習' && !includeLearned) return [];
       const gaps = targets.filter((l) => !knows(l.code));
       const missing = targets.filter((l) => !practised(l.code));
       const weak = all.filter(

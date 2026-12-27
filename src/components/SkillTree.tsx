@@ -14,9 +14,9 @@ import {
 import { relations, stages, type Growth, type Skill } from '@/lib/growth';
 
 const states = [
-  { text: '習得確認済み', color: '#20D6A0', Icon: BadgeCheck },
-  { text: '習得中', color: '#669EFF', Icon: Target },
-  { text: '挑戦推奨', color: '#FFC857', Icon: Sparkles },
+  { text: '習得確認済み', color: '#fff', Icon: BadgeCheck },
+  { text: '習得中', color: '#ff4d3d', Icon: Target },
+  { text: '挑戦推奨', color: '#f5b855', Icon: Sparkles },
   { text: '未経験', color: '#91959E', Icon: Circle },
   { text: '前提未達', color: '#50545C', Icon: TriangleAlert },
 ];
@@ -27,7 +27,7 @@ function metrics(points: Map<number, Point>) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
 }
 
-export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: string) => void }) {
+export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; onFind: (id: string) => void; initial?:string;asList?:boolean }) {
   const { skills, stats, ratings, links } = growth;
   const edges = growth.edges.filter((e) => e.is_active).sort((a, b) => b.weight - a.weight);
   const practiced = (code: string) => Boolean(stats[code]?.experienced_songs || stats[code]?.practice_minutes);
@@ -35,9 +35,10 @@ export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: str
     .filter((k) => practiced(k.code))
     .sort((a, b) => (stats[b.code].last_practiced_at ?? '').localeCompare(stats[a.code].last_practiced_at ?? ''));
   const [id, setId] = useState(
-    () => recent.find((k) => !stats[k.code]?.confirmed_level)?.code ?? recent[0]?.code ?? 'SK002',
+    () => initial ?? recent.find((k) => !stats[k.code]?.confirmed_level)?.code ?? recent[0]?.code ?? 'SK002',
   );
-  const [list, setList] = useState(false);
+  const [list, setList] = useState(Boolean(asList));
+  const [expanded,setExpanded]=useState(!initial);
   const [more, setMore] = useState(false);
   const [transform, setTransform] = useState(origin);
   const pointers = useRef(new Map<number, Point>());
@@ -111,15 +112,16 @@ export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: str
     }));
   }
   function selectView(asList: boolean) {
+    setExpanded(true);
     setList(asList);
     setTransform(origin);
   }
   return (
     <section>
       <div className="flex items-center justify-between gap-2">
-        <h2>スキル</h2>
+        <h2>{expanded?'表示':'詳細'}</h2>
         <div className="g-options">
-          <button aria-pressed={!list} onClick={() => selectView(false)}>
+          <button aria-pressed={expanded&&!list} onClick={() => selectView(false)}>
             <GitFork size={17} />
             ツリー
           </button>
@@ -129,7 +131,7 @@ export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: str
           </button>
         </div>
       </div>
-      <div className="my-3 grid gap-2 sm:grid-cols-2">
+      {expanded&&<div className="my-3 grid gap-2 sm:grid-cols-2">
         <select
           aria-label="スキル分類"
           value={group}
@@ -152,8 +154,8 @@ export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: str
             ))}
           </select>
         )}
-      </div>
-      {list ? (
+      </div>}
+      {!expanded?null:list ? (
         <div className="max-h-72 overflow-auto">
           {members.map((k) => (
             <button key={k.code} onClick={() => choose(k)} className="g-row" aria-pressed={k.code === id}>
@@ -277,7 +279,7 @@ export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: str
                     i < stat?.confirmed_level
                       ? 'var(--accent)'
                       : i < stat?.skill_level
-                        ? '#669EFF'
+                        ? 'var(--action)'
                         : 'var(--raised)',
                 }}
               />
@@ -339,7 +341,7 @@ export function SkillTree({ growth, onFind }: { growth: Growth; onFind: (id: str
               className="g-row"
               onClick={() => {
                 choose(e.skill);
-                window.scrollTo(0, 0);
+                document.querySelector('.studio-dialog .sheet')?.scrollTo(0, 0);
               }}
             >
               <span>

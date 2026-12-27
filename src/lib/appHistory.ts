@@ -1,4 +1,5 @@
 export type AppHistoryView =
+  | 'quest-sheet'
   | 'practice-log'
   | 'timeline-thread'
   | 'timeline-song-search'

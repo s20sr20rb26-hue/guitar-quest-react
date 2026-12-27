@@ -230,13 +230,13 @@ export function LiveTab({
         <section>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-black text-emerald-400">ライブ</p>
+              <p className="text-xs font-black text-primary">ライブ</p>
               <h2 className="mt-1 text-2xl font-black text-white">ライブリスト</h2>
             </div>
             <button
               type="button"
               onClick={() => setShowCreateForm((current) => !current)}
-              className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-emerald-500 px-4 text-sm font-black text-black hover:bg-emerald-400"
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-black text-black hover:bg-white"
             >
               {showCreateForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               {showCreateForm ? '閉じる' : 'プレイリスト作成'}
@@ -250,13 +250,13 @@ export function LiveTab({
                 onChange={(event) => setNewLiveTitle(event.target.value)}
                 placeholder="例：夏フェスライブ"
                 autoFocus
-                className="min-h-12 min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-base text-white outline-none placeholder:text-zinc-600 focus:border-emerald-500"
+                className="min-h-12 min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-base text-white outline-none placeholder:text-zinc-600 focus:border-accent"
               />
               <input
                 type="date"
                 value={newLiveDate}
                 onChange={(event) => setNewLiveDate(event.target.value)}
-                className="min-h-12 min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-base text-white outline-none focus:border-emerald-500"
+                className="min-h-12 min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-base text-white outline-none focus:border-accent"
               />
               <button
                 type="submit"
@@ -272,7 +272,7 @@ export function LiveTab({
         <section aria-labelledby="upcoming-lives-title">
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-black text-emerald-400">UPCOMING</p>
+              <p className="text-xs font-black text-primary">UPCOMING</p>
               <h2 id="upcoming-lives-title" className="mt-1 text-xl font-black text-white">開催前のライブ</h2>
             </div>
             <span className="text-sm font-bold text-zinc-500">{activeLives.length}件</span>
@@ -296,7 +296,7 @@ export function LiveTab({
                     className="grid min-h-20 w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-zinc-950"
                     aria-label={plan.title + 'を開く'}
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-950 text-emerald-400">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-raised text-primary">
                       <CalendarDays className="h-6 w-6" />
                     </span>
                     <span className="min-w-0">
@@ -372,19 +372,19 @@ export function LiveTab({
           <ArrowLeft className="h-6 w-6" />
         </button>
         <div className="min-w-0">
-          <p className="text-xs font-black text-emerald-400">ライブリスト</p>
+          <p className="text-xs font-black text-primary">ライブリスト</p>
           <h2 className="truncate text-xl font-black text-white">{isArchived ? '過去のライブ' : 'ライブ詳細'}</h2>
         </div>
       </header>
 
       {activeLivePlan ? (
         <>
-          <section className="min-w-0 overflow-hidden rounded-xl bg-gradient-to-b from-emerald-500/25 via-emerald-950/30 to-zinc-950 shadow-2xl shadow-black/40 sm:rounded-2xl">
+          <section className="min-w-0 overflow-hidden rounded-xl bg-gradient-to-b from-zinc-700/40 via-zinc-900/30 to-zinc-950 shadow-2xl shadow-black/40 sm:rounded-2xl">
             <div className="p-4 sm:p-6">
             <div className="min-w-0">
               <div className="min-w-0">
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <p className="text-xs font-bold uppercase text-emerald-300">{isArchived ? 'Past live' : 'Current live'}</p>
+                  <p className="text-xs font-bold uppercase text-primary">{isArchived ? 'Past live' : 'Current live'}</p>
                   {!isArchived && (
                     <button
                       type="button"
@@ -403,7 +403,7 @@ export function LiveTab({
                     value={activeLivePlan.title}
                     onChange={(event) => onUpdateLivePlan({ title: event.target.value })}
                     onBlur={(event) => onUpdateLivePlan({ title: event.target.value.trim() || '無題のライブ' })}
-                    className="min-h-12 min-w-0 w-full rounded-lg border border-white/15 bg-black/20 px-3 text-2xl font-black leading-tight text-white outline-none placeholder:text-zinc-600 focus:border-emerald-400 sm:text-4xl"
+                    className="min-h-12 min-w-0 w-full rounded-lg border border-white/15 bg-black/20 px-3 text-2xl font-black leading-tight text-white outline-none placeholder:text-zinc-600 focus:border-accent sm:text-4xl"
                     placeholder="〇〇ライブ"
                   />
                 ) : (
@@ -414,7 +414,7 @@ export function LiveTab({
                 <div className="mt-4 grid min-w-0 grid-cols-2 gap-2 text-sm text-zinc-300 sm:flex sm:flex-wrap">
                   {!isArchived && showPlaylistEditor ? (
                     <label className="col-span-2 flex min-w-0 items-center gap-2 rounded-lg bg-white/10 px-3 py-2 sm:col-auto sm:rounded-full">
-                      <CalendarDays className="h-4 w-4 text-emerald-300" />
+                      <CalendarDays className="h-4 w-4 text-primary" />
                       <input
                         type="date"
                         value={activeLivePlan.date}
@@ -424,7 +424,7 @@ export function LiveTab({
                     </label>
                   ) : (
                     <span className="col-span-2 flex min-w-0 items-center gap-2 rounded-lg bg-white/10 px-3 py-2 sm:col-auto sm:rounded-full">
-                      <CalendarDays className="h-4 w-4 text-emerald-300" />
+                      <CalendarDays className="h-4 w-4 text-primary" />
                       {formatLiveDate(activeLivePlan.date)}
                     </span>
                   )}
@@ -476,7 +476,7 @@ export function LiveTab({
                   <button
                     type="button"
                     onClick={() => onLogLiveSession(activeLivePlan)}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-black text-black hover:bg-emerald-400"
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-black text-black hover:bg-white"
                   >
                     <Clock3 className="h-5 w-5" />
                     ライブ練習を記録
@@ -487,7 +487,7 @@ export function LiveTab({
                       setShowPlaylistEditor(false);
                       onArchiveLivePlan(activeLivePlan.id);
                     }}
-                    className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-zinc-700 px-4 text-sm font-black text-zinc-200 hover:border-emerald-500 hover:text-white"
+                    className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-zinc-700 px-4 text-sm font-black text-zinc-200 hover:border-accent hover:text-white"
                   >
                     <Archive className="h-4 w-4" />
                     終了してアーカイブ
@@ -539,7 +539,7 @@ export function LiveTab({
                   return (
                     <div key={song.No} className="relative">
                       <div className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-1 py-2.5 hover:bg-zinc-900/70 sm:px-2">
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-emerald-950 text-emerald-400">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-raised text-primary">
                           <SongArtwork
                             title={song.曲名}
                             artist={song.アーティスト}
@@ -571,7 +571,7 @@ export function LiveTab({
                             }}
                             className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-sm font-bold text-zinc-100 hover:bg-zinc-800"
                           >
-                            <Guitar className="h-4 w-4 text-emerald-400" />
+                            <Guitar className="h-4 w-4 text-primary" />
                             練習を記録
                           </button>
                           <button
@@ -598,11 +598,11 @@ export function LiveTab({
                   return (
                     <div key={song.id} className="relative">
                       <div className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-1 py-2.5 hover:bg-zinc-900/70 sm:px-2">
-                        <a href={song.url} target="_blank" rel="noopener noreferrer" className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-zinc-800 text-emerald-400" title="曲を開く">
+                        <a href={song.url} target="_blank" rel="noopener noreferrer" className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-zinc-800 text-primary" title="曲を開く">
                           <SongArtwork title={song.title} artist={song.artist} src={song.artworkUrl} />
                         </a>
                         <div className="min-w-0">
-                          <a href={song.url} target="_blank" rel="noopener noreferrer" className="block truncate text-base font-bold text-white hover:text-emerald-300">
+                          <a href={song.url} target="_blank" rel="noopener noreferrer" className="block truncate text-base font-bold text-white hover:text-primary">
                             {song.title}
                           </a>
                           <p className="truncate text-sm text-zinc-500" title={song.album}>
@@ -628,7 +628,7 @@ export function LiveTab({
                             }}
                             className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-sm font-bold text-zinc-100 hover:bg-zinc-800"
                           >
-                            <Guitar className="h-4 w-4 text-emerald-400" />
+                            <Guitar className="h-4 w-4 text-primary" />
                             練習を記録
                           </button>
                           <a
@@ -666,7 +666,7 @@ export function LiveTab({
             <>
               <section className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-2">
-              <Search className="h-5 w-5 text-emerald-400" />
+              <Search className="h-5 w-5 text-primary" />
               <h2 className="text-lg font-bold text-white">iTunesで曲を検索</h2>
             </div>
             <form onSubmit={searchItunes} className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -675,12 +675,12 @@ export function LiveTab({
                 onChange={(event) => setItunesQuery(event.target.value)}
                 placeholder="曲名・アーティスト"
                 autoComplete="off"
-                className="min-h-12 w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-emerald-500"
+                className="min-h-12 w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-accent"
               />
               <button
                 type="submit"
                 disabled={!itunesQuery.trim() || itunesLoading}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 text-sm font-black text-black hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-black text-black hover:bg-white disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
               >
                 {itunesLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                 検索
@@ -695,7 +695,7 @@ export function LiveTab({
                   const isAdded = activeLivePlan.externalSongs.some((song) => song.url === track.trackViewUrl);
                   return (
                     <div key={track.trackId} className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-3 bg-zinc-950 px-3 py-3">
-                      <a href={track.trackViewUrl} target="_blank" rel="noopener noreferrer" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded bg-zinc-800 text-emerald-400" title="Apple Musicで開く">
+                      <a href={track.trackViewUrl} target="_blank" rel="noopener noreferrer" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded bg-zinc-800 text-primary" title="Apple Musicで開く">
                         <SongArtwork
                           title={track.trackName}
                           artist={track.artistName}
@@ -704,7 +704,7 @@ export function LiveTab({
                         />
                       </a>
                       <div className="min-w-0">
-                        <a href={track.trackViewUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-base font-bold text-white hover:text-emerald-300">
+                        <a href={track.trackViewUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-base font-bold text-white hover:text-primary">
                           {track.trackName}
                         </a>
                         <p className="truncate text-sm text-zinc-500">{track.artistName} ・ {track.collectionName}</p>
@@ -727,13 +727,13 @@ export function LiveTab({
 
               <section className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-2">
-              <Link2 className="h-5 w-5 text-emerald-400" />
+              <Link2 className="h-5 w-5 text-primary" />
               <h2 className="text-lg font-bold text-white">URLから追加</h2>
             </div>
             <div className="grid min-w-0 gap-2 sm:grid-cols-3">
-              <input value={externalTitle} onChange={(event) => setExternalTitle(event.target.value)} placeholder="曲名" className="min-h-12 w-full min-w-0 max-w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none focus:border-emerald-500" />
-              <input value={externalArtist} onChange={(event) => setExternalArtist(event.target.value)} placeholder="アーティスト" className="min-h-12 w-full min-w-0 max-w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none focus:border-emerald-500" />
-              <input value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} placeholder="Spotify / YouTube Music / Apple Music URL" className="min-h-12 w-full min-w-0 max-w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none focus:border-emerald-500" />
+              <input value={externalTitle} onChange={(event) => setExternalTitle(event.target.value)} placeholder="曲名" className="min-h-12 w-full min-w-0 max-w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none focus:border-accent" />
+              <input value={externalArtist} onChange={(event) => setExternalArtist(event.target.value)} placeholder="アーティスト" className="min-h-12 w-full min-w-0 max-w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none focus:border-accent" />
+              <input value={externalUrl} onChange={(event) => setExternalUrl(event.target.value)} placeholder="Spotify / YouTube Music / Apple Music URL" className="min-h-12 w-full min-w-0 max-w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-zinc-100 outline-none focus:border-accent" />
             </div>
             <button
               type="button"
@@ -757,7 +757,7 @@ export function LiveTab({
             <button
               type="button"
               onClick={() => setShowCreateForm(true)}
-              className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-black text-black hover:bg-emerald-400"
+              className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-black text-black hover:bg-white"
             >
               <Plus className="h-4 w-4" />
               ライブを作る

@@ -81,7 +81,7 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
       <section className="border-y border-zinc-900 py-5">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase text-emerald-400">Practice report</p>
+            <p className="text-xs font-bold uppercase text-primary">Practice report</p>
             <h2 className="mt-1 text-2xl font-black text-white">練習レポート</h2>
           </div>
           <div className="flex items-center gap-2 text-sm font-bold text-zinc-500">
@@ -93,7 +93,7 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
         <div className="mt-5 grid grid-cols-3 divide-x divide-zinc-800 border-y border-zinc-800 py-4 text-center">
           <div className="min-w-0 px-2">
             <p className="text-xs font-bold text-zinc-500">今日</p>
-            <p className="mt-1 truncate text-xl font-black text-emerald-400 sm:text-2xl">{formatDuration(todayMinutes)}</p>
+            <p className="mt-1 truncate text-xl font-black text-primary sm:text-2xl">{formatDuration(todayMinutes)}</p>
           </div>
           <div className="min-w-0 px-2">
             <p className="text-xs font-bold text-zinc-500">今月</p>
@@ -112,12 +112,12 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
               <div key={day.key} className="grid min-w-0 grid-rows-[1fr_auto_auto] items-end justify-items-center gap-1">
                 <div className="flex h-full w-full items-end justify-center">
                   <div
-                    className={`w-full max-w-8 rounded-t-sm ${day.isToday ? 'bg-emerald-400' : 'bg-cyan-500/70'}`}
+                    className={`w-full max-w-8 rounded-t-sm ${day.isToday ? 'bg-[var(--action)]' : 'bg-zinc-200'}`}
                     style={{ height: `${height}%` }}
                     title={`${day.weekday}${day.day}日 ${day.minutes}分`}
                   />
                 </div>
-                <span className={`text-xs font-bold ${day.isToday ? 'text-emerald-300' : 'text-zinc-500'}`}>{day.weekday}</span>
+                <span className={`text-xs font-bold ${day.isToday ? 'text-primary' : 'text-zinc-500'}`}>{day.weekday}</span>
                 <span className="text-xs text-zinc-700">{day.day}</span>
               </div>
             );
@@ -128,7 +128,7 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
       <section>
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold uppercase text-emerald-400">Timeline</p>
+            <p className="text-xs font-bold uppercase text-primary">Timeline</p>
             <h2 className="mt-1 text-2xl font-black text-white">練習タイムライン</h2>
           </div>
           <span className="text-sm font-bold text-zinc-500">{sessions.length}件</span>
@@ -136,7 +136,7 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
 
         {sessions.length === 0 ? (
           <div className="border-y border-zinc-900 px-4 py-14 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-lg bg-zinc-900 text-emerald-400">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-lg bg-zinc-900 text-primary">
               <Guitar className="h-7 w-7" />
             </div>
             <p className="mt-4 text-base font-bold text-zinc-300">まだ練習記録がありません</p>
@@ -163,7 +163,7 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
                       return (
                         <article key={session.id} className="rounded-lg border border-zinc-800 bg-zinc-950 p-4 hover:border-zinc-700">
                           <div className="flex items-start gap-3">
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-emerald-950 text-emerald-400">
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-raised text-primary">
                               {isLivePractice ? (
                                 <CalendarDays className="h-5 w-5" />
                               ) : (
@@ -181,12 +181,12 @@ export function HistoryTab({ state, onDeleteSession,onEdit,names }: HistoryTabPr
                                   <p className="truncate text-base font-black text-white">{session.songName}</p>
                                   <p className="mt-0.5 text-xs text-zinc-600">{timeLabel}</p>
                                 </div>
-                                <p className="shrink-0 text-xl font-black text-emerald-400">{formatDuration(session.durationMin)}</p>
+                                <p className="shrink-0 text-xl font-black text-primary">{formatDuration(session.durationMin)}</p>
                               </div>
 
                               <div className="mt-3 flex flex-wrap items-center gap-2">
                                 {session.focus && (
-                                  <span className="rounded-full bg-cyan-950 px-2.5 py-1 text-xs font-bold text-cyan-300">{session.focus}</span>
+                                  <span className="rounded-full bg-raised px-2.5 py-1 text-xs font-bold text-secondary">{session.focus}</span>
                                 )}
                                 <span className="flex items-center gap-1 text-xs text-amber-400">
                                   <Star className="h-3.5 w-3.5 fill-current" />

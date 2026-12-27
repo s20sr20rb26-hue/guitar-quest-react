@@ -1,191 +1,265 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronUp, CheckCircle2, Circle, ExternalLink, Star, Flame, Target, Music2, Lock } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronRight, CircleCheck, Plus, type LucideIcon } from 'lucide-react';
 import type { Song } from '@/types';
-import { canPlaySong, getRequiredSkills, getAcquiredSkills } from '@/lib/quest';
+import type { Growth } from '@/lib/growth';
+import { recommendations } from '@/lib/growth';
+import { canPlaySong, type QuestState } from '@/lib/quest';
+import { SongArtwork } from './SongArtwork';
+import coast from '@/assets/coast.svg';
 
-interface SongCardProps {
-  song: Song;
-  completed: boolean;
-  skillLevels: Record<string, number>;
-  onToggleComplete: (songNo: number) => void;
-  onLogSession: (song: Song) => void;
-  variant?: 'default' | 'compact';
+export function Album({ song, hero = false }: { song: Song; hero?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(hero);
+  useEffect(() => {
+    if (visible || !ref.current) return;
+    if (!window.IntersectionObserver) {
+      setVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '100px' },
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [visible]);
+  const hue = (song.No * 137) % 360;
+  const fallback =
+    song.No === 13 && song.曲名 === '小さな恋のうた' ? (
+      <img src={coast} alt="" />
+    ) : (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 200 200"
+        style={{ background: `hsl(${hue} 36% 72%)`, color: `hsl(${hue} 40% 22%)` }}
+      >
+        {Array.from({ length: 18 }, (_, j) => (
+          <circle
+            key={j}
+            cx={72 + (song.No % 55)}
+            cy="100"
+            r={j * 7}
+            stroke="currentColor"
+            fill="none"
+            strokeWidth={j % 3 === 0 ? 2 : 0.7}
+            opacity=".62"
+          />
+        ))}
+        <text x="100" y="108" textAnchor="middle" fontWeight="800" fontSize="20" fill="currentColor">
+          {song.アーティスト.slice(0, 8)}
+        </text>
+      </svg>
+    );
+  return (
+    <div className={'album' + (hero ? ' hero' : '')} ref={ref}>
+      {visible ? (
+        <SongArtwork key={song.No} title={song.曲名} artist={song.アーティスト} fallback={fallback} />
+      ) : (
+        fallback
+      )}
+    </div>
+  );
 }
 
-export function SongCard({ song, completed, skillLevels, onToggleComplete, onLogSession, variant = 'default' }: SongCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const { ok, missing } = canPlaySong(song, skillLevels);
-
-  const difficultyDots = Array.from({ length: 8 }, (_, i) => i < song.演奏難易度);
-  const hasDetails = Boolean(
-    song.練習ポイント || song.壁 || song.必須スキル || song.習得スキル || song.次候補 || song.参考動画URL,
-  );
-
+export function Segments({ level, difficulty = false }: { level: number; difficulty?: boolean }) {
+  const label = (difficulty ? '難易度' : 'レベル') + level + ' / 8';
   return (
-    <div
-      className={`group relative overflow-hidden rounded-2xl border transition-all duration-300 ${
-        completed
-          ? 'border-emerald-700/40 bg-emerald-950/30'
-          : ok
-            ? 'border-slate-700/60 bg-slate-900/40 hover:border-amber-600/50 hover:bg-slate-800/50'
-            : 'border-slate-800/60 bg-slate-900/20'
-      }`}
-    >
-      <div className="p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="mb-1 flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">No.{song.No}</span>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
-                song.推奨ルート === '未分類'
-                  ? 'bg-slate-800 text-slate-400'
-                  : 'bg-amber-950/60 text-amber-400/90'
-              }`}>
-                {song.推奨ルート}
-              </span>
-            </div>
-            <h3 className="truncate text-base font-bold text-slate-100 sm:text-lg">{song.曲名}</h3>
-            <p className="mt-0.5 truncate text-sm text-slate-400">{song.アーティスト}</p>
-          </div>
+    <span className={'segments' + (difficulty ? ' difficulty' : '')} role="img" aria-label={label} title={label}>
+      {Array.from({ length: 8 }, (_, j) => (
+        <i key={j} className={j < level ? 'lit' : ''} />
+      ))}
+    </span>
+  );
+}
 
-          <button
-            onClick={() => onToggleComplete(song.No)}
-            className={`shrink-0 rounded-full p-1.5 transition-all ${
-              completed
-                ? 'text-emerald-400 hover:text-emerald-300'
-                : 'text-slate-600 hover:text-amber-400'
-            }`}
-            title={completed ? '習得済み' : '習得マーク'}
-          >
-            {completed ? <CheckCircle2 className="h-6 w-6" /> : <Circle className="h-6 w-6" />}
-          </button>
+export function Numbers({ values }: { values: [string, ReactNode, LucideIcon?, boolean?][] }) {
+  return (
+    <div className="stats">
+      {values.map(([label, value, Icon, long]) => (
+        <div className="stat" key={label}>
+          <div className="center">
+            {Icon && <Icon size={15} />}
+            {label}
+          </div>
+          <strong className={long ? 'long' : ''}>{value}</strong>
         </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500">難易度</span>
-            <div className="flex gap-0.5">
-              {difficultyDots.map((filled, i) => (
-                <span
-                  key={i}
-                  className={`h-1.5 w-2.5 rounded-full sm:w-3 ${filled ? 'bg-amber-500' : 'bg-slate-700'}`}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 text-xs">
-            <Star className="h-3.5 w-3.5 text-amber-500/70" />
-            <span className="text-slate-400">適性 {song.エチュード適性}</span>
-          </div>
-
-          <div className="flex items-center gap-1 text-xs">
-            <Flame className="h-3.5 w-3.5 text-orange-500/70" />
-            <span className="text-slate-400">定番 {song.ジャンル定番度}</span>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {song.ルーツ && (
-            <span className="rounded-md bg-slate-800/60 px-2 py-0.5 text-[11px] font-medium text-amber-300/80">
-              {song.ルーツ}
-            </span>
-          )}
-          {song.主スキル && (
-            <span className="rounded-md bg-slate-800/60 px-2 py-0.5 text-[11px] font-medium text-sky-300/80">
-              {song.主スキル}
-            </span>
-          )}
-          {!ok && missing.length > 0 && (
-            <span className="flex items-center gap-1 rounded-md bg-red-950/40 px-2 py-0.5 text-[11px] font-medium text-red-400/80">
-              <Lock className="h-3 w-3" />
-              {missing.length}スキル不足
-            </span>
-          )}
-        </div>
-
-        {song.一言説明 && <p className="mt-3 text-sm leading-relaxed text-slate-400">{song.一言説明}</p>}
-
-        {variant === 'default' && (
-          <>
-            <div className="mt-3 flex items-center gap-2">
-              <button
-                onClick={() => onLogSession(song)}
-                className="flex items-center gap-1.5 rounded-lg bg-amber-600/20 px-3 py-1.5 text-xs font-semibold text-amber-400 transition-colors hover:bg-amber-600/30"
-              >
-                <Music2 className="h-3.5 w-3.5" />
-                練習記録
-              </button>
-              {song.参考動画URL && (
-                <a
-                  href={song.参考動画URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 rounded-lg bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-700/60"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  参考動画
-                </a>
-              )}
-              {hasDetails && (
-                <button
-                  onClick={() => setExpanded(!expanded)}
-                  className="ml-auto flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-300"
-                >
-                  {expanded ? '閉じる' : '詳細'}
-                  {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                </button>
-              )}
-            </div>
-
-            {expanded && hasDetails && (
-              <div className="mt-4 space-y-3 border-t border-slate-800 pt-4">
-                <div>
-                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-                    <Target className="h-3.5 w-3.5" /> 練習ポイント
-                  </p>
-                  <p className="text-sm leading-relaxed text-slate-300">{song.練習ポイント}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-semibold text-slate-500">壁</p>
-                  <p className="text-sm text-slate-300">{song.壁}</p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div>
-                    <p className="mb-1 text-xs font-semibold text-red-400/70">必須スキル</p>
-                    <div className="flex flex-wrap gap-1">
-                      {getRequiredSkills(song).map((s) => {
-                        const lv = skillLevels[s] ?? 0;
-                        return (
-                          <span key={s} className={`rounded px-1.5 py-0.5 text-[11px] ${lv > 0 ? 'bg-emerald-950/40 text-emerald-400/80' : 'bg-red-950/30 text-red-400/60'}`}>
-                            {s}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mb-1 text-xs font-semibold text-emerald-400/70">習得スキル</p>
-                    <div className="flex flex-wrap gap-1">
-                      {getAcquiredSkills(song).map((s) => (
-                        <span key={s} className="rounded bg-emerald-950/30 px-1.5 py-0.5 text-[11px] text-emerald-400/80">
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                {song.次候補 && (
-                  <div>
-                    <p className="mb-1 text-xs font-semibold text-slate-500">次の候補</p>
-                    <p className="text-sm text-slate-300">{song.次候補}</p>
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      ))}
     </div>
+  );
+}
+
+export function Heading({ title, link, onClick }: { title: string; link?: string; onClick?: () => void }) {
+  return (
+    <div className="section">
+      <h2>{title}</h2>
+      {link && (
+        <button className="link" onClick={onClick}>
+          {link}
+          <ChevronRight size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export interface SongActions {
+  state: QuestState;
+  onQueue: (no: number) => void;
+  onDetail: (song: Song) => void;
+}
+
+export function QueueButton({
+  song,
+  actions,
+  full = false,
+}: {
+  song: Song;
+  actions: SongActions;
+  full?: boolean;
+}) {
+  const { state, onQueue } = actions;
+  const current = state.weeklySongNo === song.No;
+  const added = current || state.questQueue?.includes(song.No) || false;
+  const title = current ? '挑戦中' : added ? 'クエストリストから外す' : 'クエストに追加';
+  return (
+    <button
+      className={(full ? 'action-pill compact' : 'circle plus') + (added ? ' added' : '')}
+      aria-label={song.曲名 + '：' + title}
+      title={title}
+      aria-pressed={added}
+      disabled={current}
+      onClick={() => onQueue(song.No)}
+    >
+      {added ? <Check size={18} /> : <Plus size={18} />}
+      {full && (added ? (current ? '挑戦中' : '追加済み') : title)}
+    </button>
+  );
+}
+
+export function SongCard({ song, actions }: { song: Song; actions: SongActions }) {
+  return (
+    <div className="music">
+      <button className="song" onClick={() => actions.onDetail(song)}>
+        <Album song={song} />
+        <div className="copy">
+          <strong>
+            {song.曲名}
+            {actions.state.completedSongNos.includes(song.No) && (
+              <CircleCheck aria-label="習得済み" size={15} className="ml-1 inline" />
+            )}
+          </strong>
+          <small>{song.アーティスト}</small>
+          <Segments level={song.Lv} difficulty />
+        </div>
+      </button>
+      <QueueButton song={song} actions={actions} />
+    </div>
+  );
+}
+
+export function Tags({ song }: { song: Song }) {
+  const tags = [...new Set([song.主スキル, song.習得スキル].join('・').split('・').filter(Boolean))];
+  return (
+    <div className="tags">
+      {tags.slice(0, 2).map((tag) => (
+        <span key={tag}>{tag}</span>
+      ))}
+    </div>
+  );
+}
+
+export function SongDetail({
+  song,
+  state,
+  growth,
+  onPick,
+  onChange,
+  onLog,
+  onComplete,
+}: {
+  song: Song;
+  state: QuestState;
+  growth: Growth | null;
+  onPick: () => void;
+  onChange: () => void;
+  onLog: () => void;
+  onComplete: () => void;
+}) {
+  const current = state.weeklySongNo === song.No;
+  const complete = state.completedSongNos.includes(song.No);
+  const score = growth
+    ? recommendations(growth, state, [song], 'ステップアップ', undefined, true, true)[0]?.score
+    : null;
+  const xp = growth?.ratings.filter((r) => r.song_id === song.No).reduce((sum, r) => sum + r.earned_xp, 0);
+  const missing = canPlaySong(song, state.skillLevels).missing;
+  return (
+    <>
+      <div className="song">
+        <Album song={song} hero />
+        <div className="copy">
+          <strong>{song.曲名}</strong>
+          <small>{song.アーティスト}</small>
+          <Tags song={song} />
+        </div>
+      </div>
+      <Numbers
+        values={[
+          ['難易度', 'Lv.' + song.Lv],
+          ['獲得XP', xp ?? '－'],
+          ['一致度', score == null ? '－' : score + '%'],
+        ]}
+      />
+      <button className="action-pill" onClick={current ? onLog : onPick}>
+        {current ? (
+          <>
+            <i className="rec" />
+            練習を記録する
+          </>
+        ) : (
+          'この曲にする'
+        )}
+      </button>
+      <button className="secondary" onClick={current ? onChange : onLog}>
+        {current ? '別の曲に変更' : '練習を記録する'}
+      </button>
+      <button className="row mx-auto my-4 min-h-11" aria-pressed={complete} onClick={onComplete}>
+        <CircleCheck size={18} fill={complete ? 'white' : 'none'} color={complete ? 'black' : 'white'} />
+        {complete ? '習得済み' : '習得済みにする'}
+      </button>
+      <details className="pb-2 text-sm">
+        <summary className="cursor-pointer py-2">楽曲情報・スキル</summary>
+        {[
+          ['カテゴリ', song.推奨ルート],
+          ['ルーツ', song.ルーツ],
+          ['適性', song.エチュード適性],
+          ['定番度', song.ジャンル定番度],
+          ['主スキル', song.主スキル],
+          ['習得スキル', song.習得スキル],
+          ['必須スキル', song.必須スキル],
+          ['未習得', missing.join('・')],
+          ['練習ポイント', song.練習ポイント],
+          ['壁', song.壁],
+          ['次候補', song.次候補],
+        ].map(([k, v]) =>
+          v ? (
+            <div className="py-1" key={k}>
+              <span className="mr-3 text-muted">{k}</span>
+              {v}
+            </div>
+          ) : null,
+        )}
+        {song.一言説明}
+        {song.参考動画URL && (
+          <a className="link" href={song.参考動画URL} target="_blank" rel="noopener noreferrer">
+            参考動画
+          </a>
+        )}
+      </details>
+    </>
   );
 }
