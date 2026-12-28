@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Music, Settings2, X } from 'lucide-react';
+import { Music, Plus, Settings2, X } from 'lucide-react';
 import { recommendations, type Mode, type Skill, type Growth } from '@/lib/growth';
 import { returnFromAppHistoryView } from '@/lib/appHistory';
 import type { Song } from '@/types';
 import { Conditions, QuestTab, type QuestTabProps } from './QuestTab';
 import { CoursesTab } from './CoursesTab';
 import { Difficulty, Heading, QueueButton, SongDetail, SongInfo, SongList, type SongActions } from './SongCard';
-import { Experience, SkillSummary } from './SkillSummary';
+import { Experience, SkillPreview, SkillSummary } from './SkillSummary';
 import { SkillTree } from './SkillTree';
 import { PracticeSheet } from './PracticeSheet';
 import { recommendNextSongs } from '@/lib/quest';
@@ -14,7 +14,7 @@ import { Ring } from './LiveShared';
 import { songShade } from '@/lib/challenge';
 import { GrowthAdmin, type Manage } from './GrowthAdmin';
 
-const tabs = ['クエスト', 'スキル', 'エチュード'];
+const tabs = ['クエスト', 'エチュード'];
 const modes: [Mode, string][] = [
   ['ステップアップ', 'ステップアップ'],
   ['弱点克服', '弱点'],
@@ -22,7 +22,7 @@ const modes: [Mode, string][] = [
   ['得意技強化', '得意'],
   ['復習', '復習'],
 ];
-type Panel = 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
+type Panel = 'analysis' | 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
 
 function Etudes({
   growth,
@@ -30,6 +30,7 @@ function Etudes({
   actions,
   focus,
   clear,
+  analysis,
   library,
 }: {
   growth: Growth;
@@ -37,6 +38,7 @@ function Etudes({
   actions: SongActions;
   focus?: Skill;
   clear: () => void;
+  analysis: () => void;
   library: () => void;
 }) {
   const [mode, setMode] = useState<Mode>('ステップアップ');
@@ -85,6 +87,7 @@ function Etudes({
       ) : (
         <p className="card empty">この条件に合う曲はまだありません</p>
       )}
+      <SkillPreview growth={growth} open={analysis}/>
       {options.length > 1 ? (
         <>
           <Heading title="ほかのおすすめ" action={{ label: '全曲を見る', icon: Music, onClick: library }} />
@@ -102,10 +105,10 @@ function Etudes({
   );
 }
 
-export function QuestHub(props: QuestTabProps & { library: boolean; manage: Manage }) {
+export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysis: boolean; manage: Manage }) {
   const { state, growth, songs, library, manage, onTab, onQueue } = props;
-  const [view, setView] = useState(props.startEtudes ? 2 : 0);
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [view, setView] = useState(props.startEtudes ? 1 : 0);
+  const [panel, setPanel] = useState<Panel | null>(props.startAnalysis ? 'analysis' : null);
   const [detail, setDetail] = useState<Song>();
   const [skill, setSkill] = useState<Skill>();
   const [focus, setFocus] = useState<Skill>();
@@ -132,8 +135,8 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
   };
   const actions: SongActions = {
     state,
-    onQueue: view === 2 && !library ? no => { props.onEtude(no); changeView(0); } : onQueue,
-    etudes: view === 2 && !library,
+    onQueue: view === 1 && !library ? no => { props.onEtude(no); changeView(0); } : onQueue,
+    etudes: view === 1 && !library,
     onDetail: (s) => {
       setDetail(s);
       setPanel('song');
@@ -144,6 +147,7 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
     setPanel('skill');
   };
   const label = {
+    analysis: 'スキル分析',
     options: 'クエストの設定',
     conditions: '条件から選ぶ',
     song: '楽曲詳細',
@@ -156,7 +160,7 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
     if (state.mode === 'live' && state.activeLiveId) return props.onManageLive(state.activeLiveId);
     close();
     if (library) props.onOpenEtudes();
-    else changeView(2);
+    else changeView(1);
   };
   return (
     <div className="studio">
@@ -192,30 +196,22 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
                 <QuestTab
                   props={props}
                   actions={actions}
-                  etudes={() => changeView(2)}
+                  etudes={() => changeView(1)}
                   options={() => setPanel('options')}
                   skill={openSkill}
-                  skills={() => changeView(1)}
+                  skills={() => setPanel('analysis')}
                 />
               )}
               {view !== 0 && !growth && <p className="empty">スキルデータを待っています</p>}
-              {view === 2 && !growth && <SongList songs={recommendNextSongs(songs, state)} actions={actions} />}
+              {view === 1 && !growth && <SongList songs={recommendNextSongs(songs, state)} actions={actions} />}
               {view === 1 && growth && (
-                <SkillSummary
-                  growth={growth}
-                  state={state}
-                  register={() => setPanel('experience')}
-                  tree={(list) => setPanel(list ? 'list' : 'tree')}
-                  open={openSkill}
-                />
-              )}
-              {view === 2 && growth && (
                 <Etudes
                   growth={growth}
                   songs={songs}
                   actions={actions}
                   focus={focus}
                   clear={() => setFocus(undefined)}
+                  analysis={() => setPanel('analysis')}
                   library={openLibrary}
                 />
               )}
@@ -224,7 +220,14 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
         </>
       )}
       {panel && (
-        <PracticeSheet title={label[panel]} close={() => setPanel(null)}>
+        <PracticeSheet title={label[panel]} close={() => setPanel(null)}
+          badge={panel === 'analysis' && <span className="beta">β</span>}
+          actions={panel === 'analysis' && growth && <button className="circle tool" onClick={() => setPanel('experience')}
+            title="経験曲を登録" aria-label="経験曲を登録"><Plus size={18}/></button>}>
+          {panel === 'analysis' && (growth ?
+            <SkillSummary growth={growth} state={state}
+              tree={(list) => setPanel(list ? 'list' : 'tree')} open={openSkill} />
+            : <p className="card empty">スキル情報を読み込めません。接続を確認してください。</p>)}
           {panel === 'song' && detail && (
             <SongDetail
               song={detail}
@@ -260,7 +263,7 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
               songs={songs}
               save={(ids) => {
                 props.onExperience(ids);
-                close();
+                setPanel('analysis');
               }}
             />
           )}
@@ -273,7 +276,7 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
                 onFind={(code) => {
                   setFocus(growth.skills.find((k) => k.code === code));
                   close();
-                  changeView(2);
+                  changeView(1);
                 }}
               />
             </div>

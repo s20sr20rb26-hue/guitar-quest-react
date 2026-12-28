@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, ArrowLeft, CalendarDays, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { Song } from '@/types';
 import type { LivePlan, PracticeTarget, QuestState } from '@/lib/quest';
-import { calendarDay, liveCountdown, meterKeys, pastLive, setlist, songId, type Track } from '@/lib/challenge';
+import { calendarDay, compactTime, planMinutes, liveCountdown, meterKeys, pastLive, setlist, songId, type Track } from '@/lib/challenge';
 import { resolveSong } from '@/lib/growth';
 import { getAppHistoryState, pushAppHistoryView, replaceAppHistoryView, returnFromAppHistoryView } from '@/lib/appHistory';
 import { searchItunesSongs, type ItunesTrack } from '@/lib/itunes';
 import { Heading, Numbers, SongInfo } from './SongCard';
 import { PracticeSheet } from './PracticeSheet';
 import { SongArtwork } from './SongArtwork';
-import { compactTime, LiveList, LiveSongDetail, planMinutes, Ring, TrackArt } from './LiveShared';
+import { LiveList, LiveSongDetail, Ring, TrackArt } from './LiveShared';
 
 interface LiveTabProps {
   songs: Song[];

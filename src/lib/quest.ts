@@ -12,7 +12,7 @@ export interface PracticeSession {
   section?: string;
   part?: string;
   codes?: string[];
-  shared?: boolean;
+  meters?: SongMeters;
   cloud?: boolean;
   id: string;
   date: string;

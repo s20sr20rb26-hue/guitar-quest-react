@@ -70,11 +70,27 @@ export function songId(target: Pick<PracticeTarget, 'songNo' | 'songName' | 'art
   const norm = (v: string) => v.normalize('NFKC').toLowerCase().trim();
   return 'external:' + JSON.stringify([norm(target.songName), norm(target.artist || '未設定')]);
 }
+// Build each song's current value from the most recent dated assessment. Older
+// installations may only have a local song snapshot and no per-session meters.
+export function latestMeters(saved: QuestState['songMetersBySongId'], sessions: PracticeSession[]) {
+  const result = { ...saved };
+  const times = new Map<string, number>();
+  for (const session of sessions) {
+    if (!session.meters) continue;
+    const id = songId({ ...session, artist: session.artist ?? '' });
+    const time = Date.parse(session.date);
+    if (!id || time <= (times.get(id) ?? -Infinity)) continue;
+    times.set(id, time);
+    result[id] = session.meters;
+  }
+  return result;
+}
+
 export function recordPractice(state: QuestState, target: PracticeTarget, session: PracticeSession, meters?: SongMeters) {
   const id = songId(target);
-  if (!id || !meters) return state;
+  if (!id) return state;
   const plan = state.challengePlansBySongId[id];
-  const next = { ...state, songMetersBySongId: { ...state.songMetersBySongId, [id]: meters } };
+  const next = meters ? { ...state, songMetersBySongId: { ...state.songMetersBySongId, [id]: meters } } : state;
   if (!plan || (target.edit && !plan.records[session.id])) return next;
   const date = dateKey(dayNumber(session.date));
   const updated = withRecords(plan, { ...plan.records, [session.id]: date });
@@ -126,6 +142,16 @@ export function setlist(plan: LivePlan, songs: Song[], state: QuestState) {
     tone: (t: Track) => t.pct >= 80 ? 'ready' : t.pct === min ? 'priority' : 'developing',
   };
 }
+export function planMinutes(plan: LivePlan, state: QuestState, tracks: Track[]) {
+  const ids = new Set(tracks.map(t => t.id));
+  const externalIds = new Set(plan.externalSongs.map(s => s.id));
+  return state.sessions.reduce((sum, s) => s.livePlanId === plan.id || ids.has(songId({ ...s, artist: s.artist ?? '' }) ?? '') ||
+    (s.externalSongId && externalIds.has(s.externalSongId)) ? sum + s.durationMin : sum, 0);
+}
+export function compactTime(minutes: number) {
+  return minutes >= 60 ? Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' : minutes + 'm';
+}
+
 export function pastLive(plan: LivePlan, today: number) {
   return Boolean(plan.archivedAt || (plan.date && calendarDay(plan.date) < today));
 }

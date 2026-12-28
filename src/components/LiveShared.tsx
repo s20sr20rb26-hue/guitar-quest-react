@@ -1,6 +1,6 @@
 import { CalendarDays, ExternalLink, Music } from 'lucide-react';
-import { songId, pastLive, setlist, type Track } from '@/lib/challenge';
-import type { LivePlan, QuestState } from '@/lib/quest';
+import { planMinutes, compactTime, pastLive, setlist, type Track } from '@/lib/challenge';
+import type { QuestState } from '@/lib/quest';
 import type { Song } from '@/types';
 import { Heading, SongInfo } from './SongCard';
 import { SongArtwork } from './SongArtwork';
@@ -15,16 +15,6 @@ export function Ring({ value, label }: { value: number; label: string }) {
     </svg>
     <strong>{value}<span>%</span></strong>
   </div>;
-}
-
-export function planMinutes(plan: LivePlan, state: QuestState, tracks: Track[]) {
-  const ids = new Set(tracks.map(t => t.id));
-  const externalIds = new Set(plan.externalSongs.map(s => s.id));
-  return state.sessions.reduce((sum, s) => s.livePlanId === plan.id || ids.has(songId({ ...s, artist: s.artist ?? '' }) ?? '') ||
-    (s.externalSongId && externalIds.has(s.externalSongId)) ? sum + s.durationMin : sum, 0);
-}
-export function compactTime(minutes: number) {
-  return minutes >= 60 ? Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' : minutes + 'm';
 }
 
 export function LiveList({ state, songs, today, select, pastOnly = false }: {
@@ -75,7 +65,7 @@ export function LiveSongDetail({ track, state, pick, change, log, remove, linked
       <MeterControls meters={track.meters} plan={state.challengePlansBySongId[track.id]} />
     </div>
     <button className="action-pill" onClick={current ? log : pick}>
-      {current ? <><i className="rec" />練習を記録する</> : 'この曲をクエストにする'}
+      {current ? <><i className="rec" />練習を記録する</> : 'この曲にする'}
     </button>
     {current && <button className="secondary" onClick={change}>別の曲に変更</button>}
     {(!current || !linked) && <button className="secondary" onClick={current ? pick : log}>

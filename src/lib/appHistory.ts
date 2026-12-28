@@ -2,9 +2,7 @@ export type AppHistoryView =
   | 'quest-sheet'
   | 'practice-log'
   | 'timeline-thread'
-  | 'timeline-song-search'
   | 'timeline-note-compose'
-  | 'record-skills'
   | 'live-detail';
 
 export interface AppHistoryState extends Record<string, unknown> {

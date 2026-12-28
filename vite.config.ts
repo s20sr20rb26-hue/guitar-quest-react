@@ -11,6 +11,11 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    rollupOptions: {
+      output: { manualChunks: { supabase: ['@supabase/supabase-js'] } },
+    },
+  },
   optimizeDeps: {
     exclude: ['lucide-react'],
   },

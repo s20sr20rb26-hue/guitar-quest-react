@@ -6,7 +6,11 @@ export interface Profile {
   avatarUrl?: string;
 }
 
+export type Visibility = 'private' | 'ff';
+
 export interface TimelinePost {
+  visibility: Visibility;
+  attachment?: string;
   id: string;
   kind: 'practice' | 'note';
   userId: string;
@@ -43,6 +47,8 @@ interface ProfileRelation {
 }
 
 interface TimelineRow {
+  visibility: Visibility;
+  attachment: string | null;
   id: string;
   user_id: string;
   song_name: string;
@@ -138,6 +144,8 @@ export async function fetchTimeline(currentUserId: string): Promise<TimelinePost
     .select(`
       id,
       user_id,
+      visibility,
+      attachment,
       song_name,
       artist,
       artwork_url,
@@ -215,6 +223,8 @@ export async function fetchTimeline(currentUserId: string): Promise<TimelinePost
       userId: row.user_id,
       username: profile?.username || 'ギタリスト',
       avatarUrl: profile?.avatar_url ?? undefined,
+      visibility: row.visibility,
+      attachment: row.attachment ?? undefined,
       songName: row.song_name,
       artist: row.artist,
       artworkUrl: row.artwork_url ?? undefined,
@@ -232,11 +242,13 @@ export async function fetchTimeline(currentUserId: string): Promise<TimelinePost
   });
 }
 
-export async function createTimelineNote(userId: string, body: string): Promise<void> {
+export async function createTimelineNote(userId: string, body: string, visibility: Visibility, attachment: string): Promise<void> {
   const createdAt = new Date().toISOString();
   const { error } = await supabase.from('practice_posts').insert({
     user_id: userId,
     song_name: 'つぶやき',
+    visibility,
+    attachment: attachment || null,
     artist: '',
     artwork_url: null,
     duration_min: 1,
@@ -279,45 +291,5 @@ export async function deletePostComment(commentId: string, userId: string): Prom
     .delete()
     .eq('id', commentId)
     .eq('user_id', userId);
-  if (error) throw error;
-}
-
-interface CreatePracticePostInput {
-  id: string;
-  userId: string;
-  songName: string;
-  artist: string;
-  artworkUrl?: string;
-  durationMin: number;
-  memo: string;
-  focus: string;
-  rating: number;
-  practicedAt: string;
-}
-
-export async function createPracticePost(input: CreatePracticePostInput): Promise<void> {
-  const { error } = await supabase.from('practice_posts').insert({
-    id: input.id,
-    user_id: input.userId,
-    song_name: input.songName,
-    artist: input.artist,
-    artwork_url: input.artworkUrl || null,
-    duration_min: input.durationMin,
-    memo: input.memo,
-    focus: input.focus,
-    rating: input.rating,
-    practiced_at: input.practicedAt,
-  });
-
-  if (error) throw error;
-}
-
-export async function deletePracticePost(id: string, userId: string): Promise<void> {
-  const { error } = await supabase
-    .from('practice_posts')
-    .delete()
-    .eq('id', id)
-    .eq('user_id', userId);
-
   if (error) throw error;
 }

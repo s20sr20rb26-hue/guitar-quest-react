@@ -1,4 +1,4 @@
-import { CalendarDays, Clock3, Guitar, Minus, Plus, Star, Target } from 'lucide-react';
+import { CalendarDays, Clock3, Guitar, Lock, Minus, Plus, Star, Target } from 'lucide-react';
 import { useState } from 'react';
 import { MeterControls } from './Challenge';
 import type { ChallengePlan, SongMeters } from '@/lib/challenge';
@@ -41,6 +41,7 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
   const focusOptions = isLivePractice ? LIVE_FOCUS_OPTIONS : FOCUS_OPTIONS;
   const {edit}=song;
   const [meters, setMeters] = useState(initialMeters);
+  const [metersChanged, setMetersChanged] = useState(false);
   const [id]=useState(()=>edit?.id??crypto.randomUUID());
   const [duration, setDuration] = useState(edit?.durationMin??(isLivePractice ? 60 : 30));
   const [memo, setMemo] = useState(edit?.memo??'');
@@ -50,7 +51,6 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
   const [section,setSection]=useState(edit?.section??'');
   const [part,setPart]=useState(edit?.part??'');
   const [codes,setCodes]=useState<string[]>(edit?.codes??[]);
-  const [shared,setShared]=useState(edit?.shared??false);
   const [review,setReview]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -69,7 +69,9 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
     setBusy(true);
     setError('');
     try {
-      await onSave(duration,memo.trim(),rating,focus,practiceDate,{section,part,codes,shared},diff,id,isLivePractice ? undefined : meters);
+      // Editing only the memo on a pre-meter log must not record three zeroes.
+      const measured = !isLivePractice && (!edit || edit.meters || metersChanged);
+      await onSave(duration,memo.trim(),rating,focus,practiceDate,{section,part,codes},diff,id,measured ? meters : undefined);
     } catch {
       setError('保存できませんでした。接続を確認して再試行してください。');
     } finally { setBusy(false); }
@@ -89,7 +91,8 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
         }}
         className="sheet relative"
       >
-        <SheetHeader title={isLivePractice ? 'ライブ練習を記録' : '練習を記録'} close={onClose} disabled={busy} />
+        <SheetHeader title={isLivePractice ? 'ライブ練習を記録' : '練習を記録'} close={onClose} disabled={busy}
+          actions={<small className="private-label"><Lock size={13}/>非公開</small>} />
         <div className="space-y-5">
           <div className="song card">
             <div className="album">
@@ -138,7 +141,7 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
               {quickDurations.map(minutes => <button key={minutes} type="button" onClick={() => setDuration(minutes)}
                 className="chip" aria-pressed={duration === minutes}>{minutes}m</button>)}
             </div>
-            {!isLivePractice && <MeterControls meters={meters} plan={plan} onChange={setMeters} />}
+            {!isLivePractice && <MeterControls meters={meters} plan={plan} onChange={next => { setMetersChanged(true); setMeters(next); }} />}
             <input type="text" maxLength={1000} value={memo} onChange={event => setMemo(event.target.value)}
               placeholder="気づいたこと（任意）" aria-label="メモ" className="field mt-2" />
           </section>
@@ -218,8 +221,6 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
             )}</div>}
           </details>}
           </details>
-          {edit ? <p className="text-sm text-secondary">{shared?'タイムラインの投稿も更新されます':'非公開'}</p> :
-            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-white" checked={shared} onChange={e=>setShared(e.target.checked)}/>練習記録をタイムラインに共有</label>}
           </>}
         </div>
 

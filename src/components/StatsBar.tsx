@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  ArrowLeft,
   Award,
   BadgeCheck,
   ChevronDown,
@@ -14,197 +13,27 @@ import {
 import type { Song } from '@/types';
 import type { Growth } from '@/lib/growth';
 import type { QuestState } from '@/lib/quest';
-import { canPlaySong, getAcquiredSkills } from '@/lib/quest';
-import {
-  getAppHistoryState,
-  pushAppHistoryView,
-  returnFromAppHistoryView,
-} from '@/lib/appHistory';
-
+import { SongInfo } from './SongCard';
+import { canPlaySong } from '@/lib/quest';
 interface StatsBarProps {
   growth:Growth|null;
   songs: Song[];
   state: QuestState;
-  onSkillViewChange: (open: boolean) => void;
+  onAnalysis: () => void;
 }
 
 type SongListKey = 'completed' | 'playable';
 
-function getSkillLevelLabel(level: number) {
-  if (level >= 4) return '上級';
-  if (level === 3) return '中級';
-  if (level === 2) return '初級';
-  return '入門';
-}
-
-export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarProps) {
+export function StatsBar({ songs, state, onAnalysis, growth }: StatsBarProps) {
   const [openList, setOpenList] = useState<SongListKey | null>(null);
-  const [skillPageOpen, setSkillPageOpen] = useState(
-    () => getAppHistoryState().guitarQuestView === 'record-skills',
-  );
-  const [selectedSkill, setSelectedSkill] = useState<string | null>(null);
   const completedNos = new Set(state.completedSongNos);
   const completedSongs = songs.filter((song) => completedNos.has(song.No));
   const playableSongs = songs.filter((song) => canPlaySong(song, state.skillLevels).ok);
   const learnedSkills = Object.entries(state.skillLevels)
-    .filter(([skill, level]) => level > 0 && (!growth||growth.skills.some(k=>k.name===skill&&k.category==='演奏技術')))
-    .map(([skill, level]) => ({
-      skill,
-      level,
-      relatedSongs: growth?songs.filter(song=>growth.ratings.some(r=>r.song_id===song.No && r.stage>=3 &&
-        r.technical_level && growth.skills.some(k=>k.name===skill && k.code===r.code))):
-        completedSongs.filter((song) => getAcquiredSkills(song).includes(skill)),
-    }))
-    .sort(
-      (a, b) =>
-        b.level - a.level ||
-        b.relatedSongs.length - a.relatedSongs.length ||
-        a.skill.localeCompare(b.skill, 'ja'),
-    );
-  const selectedSkillData = learnedSkills.find(({ skill }) => skill === selectedSkill);
+    .filter(([skill, level]) => level > 0 && (!growth||growth.skills.some(k=>k.name===skill&&k.category==='演奏技術')));
   const total = songs.length;
   const totalMin = state.sessions.reduce((sum, session) => sum + session.durationMin, 0);
   const totalSessions = state.sessions.length;
-
-  useEffect(() => {
-    onSkillViewChange(skillPageOpen);
-    return () => onSkillViewChange(false);
-  }, [onSkillViewChange, skillPageOpen]);
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const isSkillPage = getAppHistoryState().guitarQuestView === 'record-skills';
-      setSkillPageOpen(isSkillPage);
-      if (!isSkillPage) setSelectedSkill(null);
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  const openSkillPage = () => {
-    setOpenList(null);
-    setSelectedSkill(null);
-    pushAppHistoryView('record-skills');
-    setSkillPageOpen(true);
-  };
-
-  const closeSkillPage = () => {
-    setSkillPageOpen(false);
-    setSelectedSkill(null);
-    returnFromAppHistoryView('record-skills');
-  };
-
-  if (skillPageOpen) {
-    return (
-      <section className="mx-auto max-w-3xl">
-        <header className="flex items-center gap-3 border-b border-zinc-800 pb-4">
-          <button
-            type="button"
-            onClick={closeSkillPage}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-900 hover:text-white"
-            aria-label="記録に戻る"
-          >
-            <ArrowLeft className="h-6 w-6" />
-          </button>
-          <div className="min-w-0">
-            <p className="text-xs font-black text-primary">記録</p>
-            <h2 className="truncate text-xl font-black text-white">身についたスキル</h2>
-          </div>
-        </header>
-
-        <div className="flex items-center justify-between border-b border-zinc-900 py-5">
-          <div>
-            <p className="text-sm font-bold text-zinc-500">習得・登録済み</p>
-            <p className="mt-1 text-2xl font-black text-white">{learnedSkills.length}個</p>
-          </div>
-          <BadgeCheck className="h-9 w-9 text-primary" />
-        </div>
-
-        {learnedSkills.length === 0 ? (
-          <div className="py-16 text-center">
-            <BadgeCheck className="mx-auto h-9 w-9 text-zinc-800" />
-            <p className="mt-4 text-base font-black text-zinc-400">身についたスキルはまだありません</p>
-            <p className="mt-2 text-sm text-muted">{growth?'主・習得スキルを原速で弾けると、ここに追加されます':'曲を習得すると、ここに追加されます'}</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-zinc-900">
-            {learnedSkills.map(({ skill, level, relatedSongs }) => {
-              const selected = selectedSkill === skill;
-              const displayLevel = Math.min(level,growth?8:4);
-
-              return (
-                <article key={skill}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSkill(selected ? null : skill)}
-                    className="grid min-h-20 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-4 text-left"
-                    aria-expanded={selected}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 items-baseline gap-2">
-                        <h3 className="truncate text-base font-black text-zinc-100">{skill}</h3>
-                        <span className="shrink-0 text-xs font-bold text-zinc-600">
-                          {relatedSongs.length > 0 ? relatedSongs.length + '曲' : '登録スキル'}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex max-w-52 gap-1" aria-label={'レベル' + level}>
-                        {Array.from({length:growth?8:4},(_,i)=>i+1).map((step) => (
-                          <span
-                            key={step}
-                            className={
-                              (step <= displayLevel ? 'bg-white' : 'bg-zinc-800') +
-                              ' h-1.5 flex-1 rounded-full'
-                            }
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3">
-                      <div className="text-right">
-                        <p className="text-sm font-black text-primary">Lv.{level}</p>
-                        <p className="mt-0.5 text-xs text-muted">{growth?'推定':getSkillLevelLabel(level)}</p>
-                      </div>
-                      <ChevronRight
-                        className={
-                          (selected ? 'rotate-90 text-zinc-300' : 'text-zinc-700') +
-                          ' h-5 w-5 transition-transform'
-                        }
-                      />
-                    </div>
-                  </button>
-
-                  {selected && (
-                    <div className="pb-4">
-                      {selectedSkillData && selectedSkillData.relatedSongs.length > 0 ? (
-                        <div className="divide-y divide-zinc-900 border-l-2 border-accent pl-3">
-                          {selectedSkillData.relatedSongs.map((song) => (
-                            <div key={song.No} className="flex items-center gap-3 py-3">
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-zinc-900 text-xs font-black text-zinc-500">
-                                {song.No}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-black text-zinc-100">{song.曲名}</p>
-                                <p className="mt-0.5 truncate text-xs text-zinc-500">{song.アーティスト}</p>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="border-l-2 border-zinc-800 py-3 pl-3 text-sm text-zinc-600">
-                          手動で登録したスキルです
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    );
-  }
 
   const stats = [
     {
@@ -295,14 +124,14 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
 
       <button
         type="button"
-        onClick={openSkillPage}
+        onClick={onAnalysis}
         className="card row w-full mt-3 text-left"
       >
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-primary">
           <BadgeCheck className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-base font-black text-slate-100">身についたスキル</span>
+          <span className="block text-base font-black text-primary">身についたスキル</span>
           <span className="mt-0.5 block text-sm text-secondary">技術と関連曲を確認</span>
         </span>
         <span className="shrink-0 text-right">
@@ -313,8 +142,8 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
       </button>
 
       {openList && (
-        <section id="record-song-list" className="card listcard mt-3 overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+        <section id="record-song-list" className="mt-3">
+          <div className="section">
             <div className="min-w-0">
               <h3 className={'text-base font-black ' + listColor}>{listTitle}</h3>
               <p className="mt-0.5 text-xs text-muted">{listSongs.length}曲</p>
@@ -322,7 +151,7 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
             <button
               type="button"
               onClick={() => setOpenList(null)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-slate-800 hover:text-white"
+              className="circle tool"
               aria-label="一覧を閉じる"
               title="一覧を閉じる"
             >
@@ -331,29 +160,17 @@ export function StatsBar({ songs, state, onSkillViewChange,growth }: StatsBarPro
           </div>
 
           {listSongs.length === 0 ? (
-            <div className="px-4 py-10 text-center">
+            <div className="card empty">
               <Music2 className="mx-auto h-7 w-7 text-muted" />
-              <p className="mt-3 text-sm font-bold text-slate-400">
+              <p className="mt-3 text-sm font-bold text-muted">
                 {openList === 'completed' ? '習得済みの曲はまだありません' : '演奏可能な曲はまだありません'}
               </p>
             </div>
           ) : (
-            <div className="max-h-[min(55vh,30rem)] divide-y divide-slate-900 overflow-y-auto overscroll-contain">
-              {listSongs.map((song) => (
-                <div key={song.No} className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-3 py-3 sm:px-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-900 text-xs font-black text-muted">
-                    {song.No}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-100 sm:text-base">{song.曲名}</p>
-                    <p className="mt-0.5 truncate text-xs text-muted">{song.アーティスト}</p>
-                  </div>
-                  <div className="max-w-28 text-right">
-                    <p className="truncate text-[11px] font-bold text-slate-400">{song.推奨ルート}</p>
-                    <p className="mt-0.5 truncate text-[10px] text-muted">{song.主スキル}</p>
-                  </div>
-                </div>
-              ))}
+            <div className="card listcard max-h-[min(55vh,30rem)] overflow-y-auto overscroll-contain">
+              {listSongs.map(song => <div key={song.No} className="music">
+                <div className="song"><SongInfo song={song}/></div>
+              </div>)}
             </div>
           )}
         </section>

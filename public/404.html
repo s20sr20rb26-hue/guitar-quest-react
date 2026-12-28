@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Guitar Quest</title>
+<script>
+  const base = '/guitar-quest-react/';
+  if (location.pathname.startsWith(base + 'ff/')) {
+    const token = location.pathname.slice((base + 'ff/').length);
+    location.replace(base + '#ff/' + (/^[0-9a-f]{64}$/.test(token) ? token : 'invalid'));
+  }
+</script>
+<a href="/guitar-quest-react/">Guitar Quest に戻る</a>
+</html>

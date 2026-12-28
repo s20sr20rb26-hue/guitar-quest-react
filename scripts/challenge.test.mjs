@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  activate, calendarDay, dateKey, defaultPlan, emptyMeters, forgetPractice, linkLive,
+  activate, calendarDay, dateKey, defaultPlan, emptyMeters, forgetPractice, latestMeters, lowestMeter, linkLive,
   pastLive, readinessPct, recordPractice, revisePlan, scheduledDays, setlist, songId,
 } from '../src/lib/challenge.ts';
 import { practiceWeek } from '../src/lib/practiceWeek.ts';
@@ -76,4 +76,24 @@ test('the personal seven-day report is independent of the selected song and goal
   const result = practiceWeek({ ...start(), sessions }, today);
   assert.deepEqual(result.minutes, [30, 0, 0, 0, 0, 0, 60]);
   assert.equal(result.total, 90);
+});
+
+test('assessments follow practice dates, including backdated edits and deletion', () => {
+  const current = { ...session('today'), meters: good };
+  const older = { ...session('older', -2), meters: partial };
+  const fallback = { 13: emptyMeters, 2: good };
+  assert.deepEqual(latestMeters(fallback, [older, current]), { 13: good, 2: good });
+  assert.deepEqual(latestMeters(fallback, [current, older, session('legacy')]), { 13: good, 2: good });
+  assert.deepEqual(latestMeters(fallback, [older]), { 13: partial, 2: good });
+  assert.deepEqual(latestMeters(fallback, [{ ...current, livePlanId: 'show' }]), fallback);
+  assert.equal(lowestMeter(emptyMeters), 'remember');
+  assert.equal(lowestMeter({ remember: 5, fingers: 1, listen: 1 }), 'fingers');
+});
+
+test('editing an unmeasured legacy log preserves current meters and corrects its day', () => {
+  const first = session('legacy');
+  const initial = recordPractice(start(), track, first, good);
+  const edited = recordPractice(initial, { ...track, edit: first }, session('legacy', 1));
+  assert.deepEqual(edited.songMetersBySongId[13], good);
+  assert.deepEqual(edited.challengePlansBySongId[13].completedDates, [dateKey(today + 1)]);
 });

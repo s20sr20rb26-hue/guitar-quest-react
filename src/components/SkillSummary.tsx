@@ -9,7 +9,7 @@ import {
   GitFork,
   Guitar,
   List,
-  Plus,
+  Radar as RadarIcon,
   Search,
   Trophy,
   Zap,
@@ -29,8 +29,8 @@ const groups = [
   ['音楽性', '音作り'],
 ];
 
-function Radar({ growth, register }: { growth: Growth; register: () => void }) {
-  const levels = groups.map((names, i) =>
+function axisLevels(growth: Growth) {
+  return groups.map((names, i) =>
     Math.max(
       0,
       ...growth.skills
@@ -44,6 +44,25 @@ function Radar({ growth, register }: { growth: Growth; register: () => void }) {
         }),
     ),
   );
+}
+
+export function SkillPreview({ growth, open }: { growth: Growth; open: () => void }) {
+  const levels = axisLevels(growth);
+  const best = levels.indexOf(Math.max(...levels));
+  const low = levels.indexOf(Math.min(...levels));
+  return <button className="card row analysis-link" onClick={open}>
+    <span className="badge"><RadarIcon size={20}/></span>
+    <span className="copy">
+      <strong>スキル分析 <span className="beta">β</span></strong>
+      <small>{levels[best] ? <>強み {axes[best]} · <span className="next">次へ {best === low ? '基礎' : axes[low]}</span></>
+        : '経験曲を登録して弱点を見る'}</small>
+    </span>
+    <ChevronRight size={17}/>
+  </button>;
+}
+
+function Radar({ growth }: { growth: Growth }) {
+  const levels = axisLevels(growth);
   const point = (i: number, r: number) => [
     166 + Math.sin((i * Math.PI) / 3) * r,
     132 - Math.cos((i * Math.PI) / 3) * r,
@@ -53,9 +72,6 @@ function Radar({ growth, register }: { growth: Growth; register: () => void }) {
   const low = levels.indexOf(Math.min(...levels));
   return (
     <figure className="card radar-card">
-      <button className="circle tool options" onClick={register} title="経験曲を登録" aria-label="経験曲を登録">
-        <Plus size={20} />
-      </button>
       <svg
         className="radar"
         role="img"
@@ -213,13 +229,11 @@ export function Experience({
 export function SkillSummary({
   growth,
   state,
-  register,
   tree,
   open,
 }: {
   growth: Growth;
   state: QuestState;
-  register: () => void;
   tree: (list: boolean) => void;
   open: (skill: Skill) => void;
 }) {
@@ -248,7 +262,7 @@ export function SkillSummary({
   const count = new Set([...knownSongs(state, growth), ...(state.experiencedSongNos ?? [])]).size;
   return (
     <>
-      <Radar growth={growth} register={register} />
+      <Radar growth={growth} />
       <NumberCard
         values={[
           ['経験曲', <>{count}<span>曲</span></>, Disc3],

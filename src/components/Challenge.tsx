@@ -21,7 +21,7 @@ export function MeterControls({ meters, plan, onChange, review = false }: {
         const start = plan?.startSnapshot[key] ?? 0;
         const value = meters[key];
         const delta = value - start;
-        const low = (weakest === key && value < 5) || (review && delta <= 0);
+        const low = weakest === key && value < 5;
         return (
           <div className={'meter' + (low ? ' weak' : '')} key={key}>
             <span className="meter-name">{meterLabels[key]}{plan?.targetMeter === key &&
@@ -34,7 +34,7 @@ export function MeterControls({ meters, plan, onChange, review = false }: {
                     onClick={() => onChange({ ...meters, [key]: n === value ? 0 : n })}>{block}</button>
                 ) : <span key={n}>{block}</span>;
               })}
-              {plan && <i className="ghost" title={'開始時 ' + start} style={{ left: start * 20 + '%' }} />}
+              {plan && start > 0 && <i className="ghost" title={'開始時 ' + start} style={{ left: start * 20 + '%' }} />}
             </div>
             {review ? <span className="delta">{start} → {value} <b>{delta > 0 ? '+' + delta : delta || '→'}</b></span>
               : <span className="meter-value">{value}<small>/5</small></span>}

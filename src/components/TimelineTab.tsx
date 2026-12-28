@@ -1,25 +1,19 @@
 import { PracticeSheet } from './PracticeSheet';
 import {
   ArrowLeft,
-  ChevronRight,
-  Heart,
+  Heart, Lock,
   LoaderCircle,
   MessageCircle,
-  MessageSquareText,
-  Music2,
   Plus,
-  Search,
   Send,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { SongArtwork } from '@/components/SongArtwork';
 import { Avatar } from '@/components/Avatar';
 import { PracticeCard } from '@/components/PracticeCard';
 import { PublicGrowth, UnlockCard } from '@/components/GrowthProfile';
-import type { PracticeTarget } from '@/lib/quest';
-import { searchItunesSongs, type ItunesTrack } from '@/lib/itunes';
+import type { Friends, FFPage } from '@/lib/friends';
+import type { Visibility } from '@/lib/social';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   createTimelineNote,
@@ -41,7 +35,9 @@ interface TimelineTabProps {
   refreshToken: number;
   onRefreshingChange: (busy: boolean) => void;
   onThreadViewChange: (open: boolean) => void;
-  onLogSong: (target: PracticeTarget) => void;
+  graph?: Friends;
+  attachments: string[];
+  onFriends: (page: FFPage) => void;
 }
 
 const dateFormat = new Intl.DateTimeFormat('ja-JP', {
@@ -53,10 +49,10 @@ function formatPostDate(value: string): string {
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date);
 }
 
-export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, onThreadViewChange, onLogSong }: TimelineTabProps) {
+export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, onThreadViewChange, graph, attachments, onFriends }: TimelineTabProps) {
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const latestRequest = useRef<symbol | null>(null);
-  const [posts, setPosts] = useState<TimelinePost[]>([]);
+  const [fetched, setPosts] = useState<TimelinePost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -65,12 +61,10 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [likePendingPostId, setLikePendingPostId] = useState<string | null>(null);
   const [deleteCommentId, setDeleteCommentId] = useState<string | null>(null);
-  const [songSearchOpen, setSongSearchOpen] = useState(false);
-  const [songSearchQuery, setSongSearchQuery] = useState('');
-  const [songSearchResults, setSongSearchResults] = useState<ItunesTrack[]>([]);
-  const [songSearchLoading, setSongSearchLoading] = useState(false);
-  const [songSearchError, setSongSearchError] = useState('');
-  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [visibility,setVisibility] = useState<Visibility>('private');
+  const [attachment,setAttachment] = useState('');
+  const posts = fetched.filter(post => post.userId === currentUserId ||
+    (post.visibility === 'ff' && graph?.friends.some(friend => friend.uid === post.userId)));
   const [noteComposerOpen, setNoteComposerOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSubmitting, setNoteSubmitting] = useState(false);
@@ -103,7 +97,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
       latestRequest.current = null;
       onRefreshingChange(false);
     };
-  }, [loadPosts, refreshToken, onRefreshingChange]);
+  }, [loadPosts, refreshToken, onRefreshingChange, graph]);
 
   const threadPost = threadPostId ? posts.find((post) => post.id === threadPostId) : null;
   const inThread = Boolean(threadPost);
@@ -116,16 +110,8 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
     const handlePopState = () => {
       const historyState = getAppHistoryState();
       const historyPostId = historyState.timelinePostId;
-      const isSongSearch = historyState.guitarQuestView === 'timeline-song-search';
       const isNoteComposer = historyState.guitarQuestView === 'timeline-note-compose';
-      setSongSearchOpen(isSongSearch);
       setNoteComposerOpen(isNoteComposer);
-      setCreateMenuOpen(false);
-      if (!isSongSearch) {
-        setSongSearchQuery('');
-        setSongSearchResults([]);
-        setSongSearchError('');
-      }
       if (!isNoteComposer) {
         setNoteDraft('');
         setNoteError('');
@@ -170,16 +156,9 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
   }, [loadPosts]);
 
 
-  const openSongSearch = () => {
-    setCreateMenuOpen(false);
-    if (getAppHistoryState().guitarQuestView !== 'timeline-song-search') {
-      pushAppHistoryView('timeline-song-search');
-    }
-    setSongSearchOpen(true);
-  };
-
   const openNoteComposer = () => {
-    setCreateMenuOpen(false);
+    setVisibility('private');
+    setAttachment('');
     setNoteError('');
     if (getAppHistoryState().guitarQuestView !== 'timeline-note-compose') {
       pushAppHistoryView('timeline-note-compose');
@@ -202,7 +181,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
     setNoteSubmitting(true);
     setNoteError('');
     try {
-      await createTimelineNote(currentUserId, body);
+      await createTimelineNote(currentUserId, body, visibility, attachment);
       setNoteComposerOpen(false);
       setNoteDraft('');
       returnFromAppHistoryView('timeline-note-compose');
@@ -212,47 +191,6 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
     } finally {
       setNoteSubmitting(false);
     }
-  };
-
-  const closeSongSearch = () => {
-    setSongSearchOpen(false);
-    setSongSearchQuery('');
-    setSongSearchResults([]);
-    setSongSearchError('');
-    returnFromAppHistoryView('timeline-song-search');
-  };
-
-  const submitSongSearch = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const query = songSearchQuery.trim();
-    if (!query || songSearchLoading) return;
-
-    setSongSearchLoading(true);
-    setSongSearchError('');
-    try {
-      const results = await searchItunesSongs(query);
-      setSongSearchResults(results);
-      if (results.length === 0) setSongSearchError('曲が見つかりませんでした');
-    } catch (searchError) {
-      setSongSearchResults([]);
-      setSongSearchError(searchError instanceof Error ? searchError.message : '検索できませんでした');
-    } finally {
-      setSongSearchLoading(false);
-    }
-  };
-
-  const chooseSearchedSong = (track: ItunesTrack) => {
-    setSongSearchOpen(false);
-    setSongSearchQuery('');
-    setSongSearchResults([]);
-    setSongSearchError('');
-    onLogSong({
-      songNo: 0,
-      songName: track.trackName,
-      artist: track.artistName,
-      externalSongId: `itunes-${track.trackId}`,
-      artworkUrl: track.artworkUrl100,
-    });
   };
 
   const toggleLike = async (post: TimelinePost) => {
@@ -336,11 +274,14 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
           <div className="post-byline">
             <span className="post-name" title={post.username}>{post.username}</span>
             {post.userId === currentUserId && <span className="post-self">あなた</span>}
+            {post.userId === currentUserId && post.visibility === 'private' &&
+              <Lock size={12} className="ff-muted" aria-label="自分のみ" />}
             <time dateTime={postDate}>{formatPostDate(postDate)}</time>
           </div>
         </div>
 
         {post.kind==='note' && body.startsWith('SKILL UNLOCKED\n')?<UnlockCard lines={body.split('\n').slice(1)}/>:body?.trim() && <p className="post-body">{body}</p>}
+        {post.attachment && <p className="post-body ff-muted">{post.attachment}</p>}
         {post.kind === 'practice' && <PracticeCard post={post} />}
 
         <div className="post-actions">
@@ -456,9 +397,16 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
 
   return (
     <section className="timeline" aria-labelledby="timeline-title">
-      <header className="feed-tabs">
-        <h2 id="timeline-title" aria-current="page">タイムライン</h2>
-      </header>
+      <h2 id="timeline-title" className="sr-only">タイムライン</h2>
+      {graph?.friends.length === 0 && <div className="studio">
+        <div className="card ff-empty">
+          <strong>まだFFがいません</strong>
+          <div className="ff-actions">
+            <button className="action-pill" onClick={() => onFriends('マイQR')}>QRでFFを追加</button>
+            <button className="secondary" onClick={() => onFriends('追加')}>IDで検索</button>
+          </div>
+        </div>
+      </div>}
 
       {actionErrorToast}
 
@@ -470,11 +418,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
           <button type="button" onClick={() => void loadPosts()} className="mt-4 min-h-11 rounded-full bg-raised px-5 text-sm font-semibold text-primary">もう一度読み込む</button>
         </div>
       ) : posts.length === 0 ? (
-        <div className="feed-post flex min-h-64 flex-col items-center justify-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-raised text-accent"><Sparkles className="h-7 w-7" /></div>
-          <h3 className="mt-4 text-lg font-semibold text-primary">最初の投稿をしよう</h3>
-          <p className="mt-2 text-sm leading-relaxed text-muted">練習記録や、音楽についてのつぶやきがここに表示されます。</p>
-        </div>
+        graph && graph.friends.length > 0 && <div className="studio"><p className="card empty">まだFF内の投稿がありません</p></div>
       ) : (
         <div className="feed">
           {posts.map((post) => (
@@ -488,6 +432,10 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
       {noteComposerOpen && (
         <PracticeSheet title="つぶやく" view="timeline-note-compose" close={closeNoteComposer}>
             <form onSubmit={(event) => void submitNote(event)} className="flex flex-col">
+              <div className="mode-switch self-start mb-4" role="group" aria-label="公開範囲">
+                <button type="button" aria-pressed={visibility === 'ff'} onClick={() => setVisibility('ff')}>FF内</button>
+                <button type="button" aria-pressed={visibility === 'private'} onClick={() => setVisibility('private')}>自分のみ</button>
+              </div>
               <label className="flex min-h-0 flex-1 flex-col">
                 <span className="sr-only">つぶやきの内容</span>
                 <textarea
@@ -500,6 +448,10 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                 />
               </label>
 
+              <select aria-label="曲・ライブの添付" className="field mt-3" value={attachment} onChange={e => setAttachment(e.target.value)}>
+                <option value="">曲・ライブを添付（任意）</option>
+                {attachments.map((a,i) => <option key={i} value={a}>{a}</option>)}
+              </select>
               {noteError && <p className="mt-3 text-sm font-bold text-red-300" role="alert">{noteError}</p>}
 
               <div className="mt-4 flex items-center justify-between gap-4 border-t border-divider pb-[env(safe-area-inset-bottom)] pt-4 sm:pb-0">
@@ -517,115 +469,8 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
         </PracticeSheet>
       )}
 
-      {songSearchOpen && (
-        <PracticeSheet title="好きな曲を練習記録" view="timeline-song-search" close={closeSongSearch}>
-            <form onSubmit={(event) => void submitSongSearch(event)} className="mb-4">
-              <label className="grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_2.75rem] items-center gap-3 rounded-lg border border-divider bg-raised px-3 focus-within:border-accent">
-                <Search className="h-5 w-5 text-muted" />
-                <span className="sr-only">曲名またはアーティスト名</span>
-                <input
-                  value={songSearchQuery}
-                  onChange={(event) => setSongSearchQuery(event.target.value)}
-                  placeholder="曲名・アーティストで検索"
-                  autoFocus
-                  className="min-w-0 bg-transparent py-3 text-base font-bold text-primary outline-none placeholder:text-muted"
-                />
-                <button
-                  type="submit"
-                  disabled={!songSearchQuery.trim() || songSearchLoading}
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-canvas hover:brightness-110 disabled:bg-raised disabled:text-muted"
-                  aria-label="iTunesで検索"
-                >
-                  {songSearchLoading ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />}
-                </button>
-              </label>
-            </form>
-
-            <div className="min-h-48 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
-              {songSearchError ? (
-                <p className="px-5 py-10 text-center text-sm font-bold text-muted">{songSearchError}</p>
-              ) : songSearchResults.length === 0 ? (
-                <div className="flex min-h-52 flex-col items-center justify-center px-6 text-center">
-                  <Music2 className="h-11 w-11 text-muted" />
-                  <p className="mt-4 text-sm font-bold leading-relaxed text-muted">
-                    エチュード一覧にない曲も<br />ここから記録できます
-                  </p>
-                </div>
-              ) : (
-                <div className="card listcard">
-                  {songSearchResults.map((track) => (
-                    <button
-                      key={track.trackId}
-                      type="button"
-                      onClick={() => chooseSearchedSong(track)}
-                      className="row skill"
-                    >
-                      <div className="album">
-                        <SongArtwork
-                          title={track.trackName}
-                          artist={track.artistName}
-                          src={track.artworkUrl100}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <div className="copy">
-                        <p className="truncate text-base font-semibold text-primary">{track.trackName}</p>
-                        <p className="mt-1 truncate text-sm font-bold text-secondary">{track.artistName}</p>
-                        {track.collectionName && (
-                          <p className="mt-0.5 truncate text-xs text-muted">{track.collectionName}</p>
-                        )}
-                      </div>
-                      <ChevronRight className="h-5 w-5 justify-self-end text-muted" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-        </PracticeSheet>
-      )}
-
-      {createMenuOpen && (
-        <>
-          <button
-            type="button"
-            className="fixed inset-0 z-30 cursor-default bg-transparent"
-            onClick={() => setCreateMenuOpen(false)}
-            aria-label="投稿メニューを閉じる"
-          />
-          <div className="post-menu">
-            <button
-              type="button"
-              onClick={openNoteComposer}
-              className="grid min-h-16 w-full grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-3 px-4 text-left hover:bg-white/5"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-raised text-secondary">
-                <MessageSquareText className="h-5 w-5" />
-              </span>
-              <span className="text-base font-semibold text-primary">つぶやく</span>
-            </button>
-            <button
-              type="button"
-              onClick={openSongSearch}
-              className="grid min-h-16 w-full grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-3 border-t border-divider px-4 text-left hover:bg-white/5"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-raised text-secondary">
-                <Music2 className="h-5 w-5" />
-              </span>
-              <span className="text-base font-semibold text-primary">曲を練習記録</span>
-            </button>
-          </div>
-        </>
-      )}
-
-      <button
-        type="button"
-        onClick={() => setCreateMenuOpen((open) => !open)}
-        className="post-fab"
-        aria-label={createMenuOpen ? '投稿メニューを閉じる' : '投稿メニューを開く'}
-        aria-expanded={createMenuOpen}
-        title="投稿する"
-      >
-        <Plus size={28} className={`transition-transform ${createMenuOpen ? 'rotate-45' : ''}`} />
+      <button type="button" onClick={openNoteComposer} className="post-fab" aria-label="投稿する" title="投稿する">
+        <Plus size={28} />
       </button>
     </section>
   );

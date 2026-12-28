@@ -53,7 +53,7 @@ export type PracticeRow = {
   codes: string[];
   section: string;
   part: string;
-  shared: boolean;
+  meters?: PracticeSession['meters'] | null;
   artwork?: string;
   external_id?: string;
   live_id?: string;
@@ -85,7 +85,7 @@ export type Growth = {
     technical_level: number | null;
   }[];
 };
-export type PracticeDetails = { section: string; part: string; codes: string[]; shared: boolean };
+export type PracticeDetails = { section: string; part: string; codes: string[]; };
 export function toSession(p: PracticeRow): PracticeSession {
   return {
     id: p.id,
@@ -103,7 +103,7 @@ export function toSession(p: PracticeRow): PracticeSession {
     codes: p.codes,
     section: p.section,
     part: p.part,
-    shared: p.shared,
+    meters: p.meters ?? undefined,
     cloud: true,
   };
 }

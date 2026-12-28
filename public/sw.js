@@ -1,4 +1,4 @@
-const CACHE_NAME = 'guitar-quest-shell-v2';
+const CACHE_NAME = 'guitar-quest-shell-v3';
 const APP_ROOT = '/guitar-quest-react/';
 
 self.addEventListener('install', (event) => {
@@ -18,6 +18,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+
+  if (request.mode === 'navigate' && new URL(request.url).pathname.startsWith(APP_ROOT + 'ff/')) {
+    event.respondWith(fetch(APP_ROOT).catch(() => caches.match(APP_ROOT)));
+    return;
+  }
 
   event.respondWith(
     fetch(request)

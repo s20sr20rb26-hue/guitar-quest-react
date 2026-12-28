@@ -238,7 +238,7 @@ export function SongDetail({
         values={[
           ['難易度', 'Lv.' + song.Lv],
           ['獲得XP', xp ?? '－'],
-          ['マッチ度', score == null ? '－' : score + '%'],
+          ['おすすめ度', score == null ? '－' : score + '%'],
         ]}
       />
       <button className="action-pill" onClick={current ? onLog : onPick}>

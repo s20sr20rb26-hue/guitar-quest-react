@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Share2, Volume2 } from 'lucide-react';
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react';
+import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Share2, Users, Volume2 } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import type { Session } from '@supabase/supabase-js';
 import type { Song, AppTab } from '@/types';
@@ -10,7 +10,6 @@ import {
   legacyAvailable, claimLegacy,
   getServiceFromUrl,
   createLivePlan,
-  DEFAULT_SKILL_LEVELS,
   type QuestState,
   type PracticeSession,
   type LivePlan,
@@ -21,17 +20,13 @@ import { StatsBar } from '@/components/StatsBar';
 import { QuestHub } from '@/components/QuestHub';
 import { useGrowth } from '@/lib/useGrowth';
 import { catalog, toSession, resolveSong, profileItems, type PracticeDetails } from '@/lib/growth';
-import { ShareGrowth } from '@/components/GrowthProfile';
+import { useFriends, inviteKey, type FFPage } from '@/lib/friends';
 import { PracticeSheet, SheetHeader, WeekHistory } from '@/components/PracticeSheet';
-import { activate, dateKey, emptyMeters, forgetPractice, linkLive, recordPractice, setlist, songId, songShade, type SongMeters } from '@/lib/challenge';
+import { activate, dateKey, emptyMeters, forgetPractice, linkLive, latestMeters, recordPractice, setlist, songId, songShade, type SongMeters } from '@/lib/challenge';
 import { dayNumber } from '@/lib/practiceWeek';
-import { HistoryTab } from '@/components/HistoryTab';
 import { LogSessionModal } from '@/components/LogSessionModal';
-import { SkillsTab } from '@/components/SkillsTab';
-import { LiveTab } from '@/components/LiveTab';
 import { AuthScreen } from '@/components/AuthScreen';
 import { PasswordResetScreen } from '@/components/PasswordResetScreen';
-import { TimelineTab } from '@/components/TimelineTab';
 import { ProfileModal } from '@/components/ProfileModal';
 import { supabase, withTimeout } from '@/lib/supabase';
 import {
@@ -41,14 +36,17 @@ import {
   returnFromAppHistoryView,
 } from '@/lib/appHistory';
 import {
-  createPracticePost,
-  deletePracticePost,
   deleteProfileAvatar,
   getProfile,
   updateProfile,
   uploadProfileAvatar,
   type Profile,
 } from '@/lib/social';
+
+const FriendsSheet = lazy(() => import('@/components/FriendsSheet').then(m => ({ default: m.FriendsSheet })));
+const HistoryTab = lazy(() => import('@/components/HistoryTab').then(m => ({ default: m.HistoryTab })));
+const LiveTab = lazy(() => import('@/components/LiveTab').then(m => ({ default: m.LiveTab })));
+const TimelineTab = lazy(() => import('@/components/TimelineTab').then(m => ({ default: m.TimelineTab })));
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -61,16 +59,8 @@ function App() {
   const [local, setState] = useState<QuestState>(() => loadState('signed-out'));
   const [owner,setOwner]=useState('');
   const [legacy,setLegacy]=useState(false);
-  const [celebrate,setCelebrate]=useState<string[]>([]);
-  const [pendingReward,setPendingReward]=useState<string[]>([]);
-  useEffect(()=>{
-    if(!pendingReward.length)return;
-    const timer=window.setTimeout(()=>{
-      setCelebrate(pendingReward);
-      setPendingReward([]);
-    },1100);
-    return ()=>window.clearTimeout(timer);
-  },[pendingReward]);
+  const [startAnalysis, setStartAnalysis] = useState(false);
+  const [friendsPage, setFriendsPage] = useState<FFPage | null>(null);
   const [tab, setTab] = useState<AppTab>('quest');
   const [startEtudes, setStartEtudes] = useState(false);
   const [liveStart, setLiveStart] = useState<string>();
@@ -85,13 +75,15 @@ function App() {
   const [logTarget, setLogTarget] = useState<PracticeTarget | null>(null);
   const [authSession, setAuthSession] = useState<Session | null>(null);
   const uid=authSession?.user.id;
+  const { graph, failed: ffFailed, refresh: refreshFriends } = useFriends(uid);
   const {growth,failed,reload,mutate}=useGrowth(uid);
   const SONGS=useMemo(()=>growth?catalog(growth):INITIAL_SONGS,[growth]);
   const state=useMemo(()=>{
-    if(!growth) return local;
+    if(!growth) return {...local, songMetersBySongId:latestMeters(local.songMetersBySongId,local.sessions)};
     const cloud=growth.history.map(toSession);
     const ids=new Set(cloud.map(s=>s.id));
-    return {...local,sessions:[...cloud,...local.sessions.filter(s=>!ids.has(s.id))],
+    const sessions = [...cloud,...local.sessions.filter(s=>!ids.has(s.id))];
+    return {...local, sessions, songMetersBySongId: latestMeters(local.songMetersBySongId,sessions),
       // Previous manual points stay in local storage. Never convert them to XP.
       skillLevels:Object.fromEntries(growth.skills.map(k=>[k.name,
         k.category==='演奏技術'?growth.stats[k.code]?.skill_level??0:
@@ -101,13 +93,12 @@ function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [timelineThreadOpen, setTimelineThreadOpen] = useState(false);
-  const [recordSkillViewOpen, setRecordSkillViewOpen] = useState(false);
   const [liveDetailOpen, setLiveDetailOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [timelineRefreshToken, setTimelineRefreshToken] = useState(0);
   const [timelineRefreshing, setTimelineRefreshing] = useState(false);
-  const [shareNotice, setShareNotice] = useState('');
+  const [saveNotice, setSaveNotice] = useState('');
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIosDevice, setIsIosDevice] = useState(false);
@@ -118,13 +109,14 @@ function App() {
     setLogTarget(null);
     setStartEtudes(false);
     setLiveStart(undefined);
-    setCelebrate([]);
-    setPendingReward([]);
+    setStartAnalysis(false);
+    const token = sessionStorage.getItem(inviteKey);
+    setFriendsPage(uid && token ? { via: 'link', key_text: token } : null);
     setShowProfileEditor(false);
     setProfile(null);
     setPanel(null);
-    setTab('quest');
-    setShareNotice('');
+    setTab(uid && token ? 'timeline' : 'quest');
+    setSaveNotice('');
   },[uid]);
   useEffect(() => {
     if(uid && owner===uid) saveState(local,uid);
@@ -217,10 +209,10 @@ function App() {
   }, [authSession]);
 
   useEffect(() => {
-    if (!shareNotice) return;
-    const timer = window.setTimeout(() => setShareNotice(''), 3500);
+    if (!saveNotice) return;
+    const timer = window.setTimeout(() => setSaveNotice(''), 3500);
     return () => window.clearTimeout(timer);
-  }, [shareNotice]);
+  }, [saveNotice]);
 
   useEffect(() => {
     if (!authSession) return;
@@ -277,6 +269,7 @@ function App() {
 
   const signOut = useCallback(async () => {
     setShowProfileEditor(false);
+    sessionStorage.removeItem(inviteKey);
     await supabase.auth.signOut();
     setTab('timeline');
   }, []);
@@ -289,11 +282,12 @@ function App() {
     }
     const nextProfile = await updateProfile(authSession.user.id, username, avatarUrl);
     setProfile(nextProfile);
+    void refreshFriends();
     setTimelineRefreshToken((current) => current + 1);
     if (removeAvatar) {
       await deleteProfileAvatar(authSession.user.id).catch(() => undefined);
     }
-  }, [authSession, profile?.avatarUrl]);
+  }, [authSession, profile?.avatarUrl, refreshFriends]);
 
   const toggleComplete = useCallback((songNo: number) => {
     setState((prev) => {
@@ -457,11 +451,6 @@ function App() {
     openPracticeLog({ songNo: song.No, songName: song.曲名, artist: song.アーティスト });
   }, [openPracticeLog]);
 
-  const logTimelineSong = useCallback((target: PracticeTarget) => {
-    replaceAppHistoryView('practice-log', { practiceTarget: target, owner:uid });
-    setLogTarget(target);
-  }, [uid]);
-
   const logLiveSession = useCallback((plan: LivePlan) => {
     openPracticeLog({
       songNo: 0,
@@ -478,10 +467,11 @@ function App() {
       const target = logTarget;
       const now = target.edit?new Date(target.edit.date):new Date();
       const [year, month, day] = practiceDate.split('-').map(Number);
-      const selectedDate = new Date(year, month - 1, day, now.getHours(), now.getMinutes());
+      const selectedDate = new Date(year, month - 1, day, now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
       const recordedAt = Number.isNaN(selectedDate.getTime()) ? now : selectedDate;
       const session: PracticeSession = {
         ...details,
+        meters,
         id,
         date: recordedAt.toISOString(),
         songNo: target.songNo || (target.livePlanId || target.edit ? 0 : resolveSong(SONGS,target.songName,target.artist)),
@@ -495,11 +485,10 @@ function App() {
         rating,
         focus,
       };
-      if(growth){
+      if(growth && (!target.edit || target.edit.cloud)){
         const updated=await mutate('gq_log',{entry:session,stages:changes,editing:Boolean(target.edit)});
         setState(prev => recordPractice(prev, { ...target, songNo: session.songNo }, session, meters));
         closePracticeLog();
-        if(details.shared) setTimelineRefreshToken(v=>v+1);
         const changesText=(updated?.skills??[]).flatMap(k=>{
           const after=updated?.stats[k.code], before=growth.stats[k.code];
           if(!Object.hasOwnProperty.call(changes,k.code)) return [];
@@ -507,77 +496,38 @@ function App() {
           const level=after?.skill_level??0, old=before?.skill_level??0;
           return xp>0||level>old?[k.name+(level>old?'  Lv.'+old+' → Lv.'+level:'')+(xp>0?'  +'+xp+' XP':'')]:[];
         });
-        if(tab==='quest')setPendingReward(changesText);
-        else setCelebrate(changesText);
-        if(!changesText.length) setShareNotice(!updated?'保存済み。集計を再読み込みしてください':details.shared?'練習記録を共有しました':'練習記録を非公開で保存しました');
+        setSaveNotice(!updated ? '保存済み。集計を再読み込みしてください' :
+          ['練習記録を非公開で保存しました', ...changesText].join(' · '));
         return;
       }
-      if(target.edit) throw new Error('再接続してください');
-      setState(prev => prev.sessions.some(p => p.id === id) ? prev : {
+      if (target.edit?.cloud) throw new Error('再接続してください');
+      setState(prev => ({
         ...recordPractice(prev, { ...target, songNo: session.songNo }, session, meters),
-        sessions: [session, ...prev.sessions],
-      });
+        sessions: [session, ...prev.sessions.filter(p => p.id !== id)],
+      }));
       closePracticeLog();
-      if(!details.shared){
-        setShareNotice('この端末に非公開で保存しました');
-        return;
-      }
-
-      void createPracticePost({
-        id: session.id,
-        userId: authSession.user.id,
-        songName: target.songName,
-        artist: target.artist,
-        artworkUrl: target.artworkUrl,
-        durationMin,
-        memo,
-        focus,
-        rating,
-        practicedAt: session.date,
-      })
-        .then(() => {
-          setShareNotice('練習記録をタイムラインに共有しました');
-          setTimelineRefreshToken((value) => value + 1);
-        })
-        .catch(() => {
-          setShareNotice('記録は保存しましたが、タイムラインへの共有に失敗しました');
-        });
+      setSaveNotice('この端末に非公開で保存しました');
     },
-    [authSession, closePracticeLog, logTarget,growth,mutate,SONGS,tab]
+    [authSession, closePracticeLog, logTarget, growth, mutate, SONGS]
   );
 
   const deleteSession = useCallback((id: string) => {
-    if(growth?.history.some(p=>p.id===id)){
-      void mutate('gq_remove',{sid:id}).then(() => {
-        setState(prev => forgetPractice(prev, id));
-        setTimelineRefreshToken(v=>v+1);
-      })
-        .catch(()=>setShareNotice('削除に失敗しました'));
-      return;
-    }
-    setState((prev) => ({
-      ...forgetPractice(prev, id),
-      sessions: prev.sessions.filter((s) => s.id !== id),
-    }));
-    if (authSession && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-      void deletePracticePost(id, authSession.user.id).then(() => {
-        setTimelineRefreshToken((value) => value + 1);
-      }).catch(() => {
-        setShareNotice('端末の記録は削除しましたが、共有記録の削除に失敗しました');
+    const entry = state.sessions.find(row => row.id === id);
+    if (!entry) return;
+    function remove() {
+      setState(prev => {
+        const next = forgetPractice(prev, id);
+        const saved = { ...next.songMetersBySongId };
+        const key = entry?.meters && songId({ ...entry, artist: entry.artist ?? '' });
+        if (key) delete saved[key];
+        return { ...next, sessions: prev.sessions.filter(s => s.id !== id),
+          songMetersBySongId: latestMeters(saved, state.sessions.filter(s => s.id !== id)) };
       });
     }
-  }, [authSession,growth,mutate]);
-
-  const updateSkill = useCallback((skill: string, level: number) => {
-    setState((prev) => ({
-      ...prev,
-      skillLevels: { ...prev.skillLevels, [skill]: level },
-    }));
-  }, []);
-
-  const resetAllSkills = useCallback(() => {
-    setState((prev) => ({ ...prev, skillLevels: { ...DEFAULT_SKILL_LEVELS } }));
-  }, []);
+    if (entry.cloud) {
+      void mutate('gq_remove',{sid:id}).then(remove).catch(() => setSaveNotice('削除に失敗しました'));
+    } else remove();
+  }, [state.sessions, mutate]);
 
   const tabs: { key: AppTab; label: string; icon: typeof Flag }[] = [
     { key: 'timeline', label: 'タイムライン', icon: House },
@@ -607,9 +557,10 @@ function App() {
   const displayName = profile?.username || String(authSession.user.user_metadata.username || authSession.user.email?.split('@')[0] || 'ギタリスト');
   const openTab=(next:AppTab)=>{
     setTab(next);
+    setStartAnalysis(false);
     setStartEtudes(false);
     setLiveStart(undefined);
-    setShareNotice('');
+    setSaveNotice('');
     window.scrollTo(0,0);
   };
   const studio=tab==='quest'||tab==='courses';
@@ -640,7 +591,6 @@ function App() {
   ));
   const focusedViewOpen =
     (tab === 'timeline' && timelineThreadOpen) ||
-    (tab === 'history' && recordSkillViewOpen) ||
     (tab === 'live' && liveDetailOpen);
 
   return (
@@ -664,10 +614,15 @@ function App() {
                     setState(prev=>({...prev,lastTaskSeen:taskId}));
                     setPanel('notice');
                   }}><Bell size={21}/></button>}
-                {tab === 'timeline' && (
+                {tab === 'timeline' && <>
+                  <button className="ff-link" aria-label={'FF管理' + (graph?.requests.some(r => r.incoming) ? '、受信申請あり' : '')}
+                    title="FF管理" onClick={() => setFriendsPage('FF')}>
+                    <Users size={15}/>FF{graph ? ' ' + graph.friends.length : '内'}
+                    {graph?.requests.some(r => r.incoming) && <i className="ff-dot"/>}
+                  </button>
                   <button
                     type="button"
-                    onClick={() => setTimelineRefreshToken((value) => value + 1)}
+                    onClick={() => { void refreshFriends(); setTimelineRefreshToken(value => value + 1); }}
                     disabled={timelineRefreshing}
                     className="app-action"
                     aria-label="タイムラインを更新"
@@ -675,7 +630,7 @@ function App() {
                   >
                     <RefreshCw size={20} className={timelineRefreshing ? 'motion-safe:animate-spin' : ''} />
                   </button>
-                )}
+                </>}
                 <button
                   type="button"
                   onClick={() => setShowProfileEditor(true)}
@@ -696,14 +651,17 @@ function App() {
             <h3>この端末の旧データを引き継ぎますか？</h3>
             <p className="my-2 text-sm text-secondary">以前の記録とクエストが自分のものなら、{displayName} の端末データに追加できます。自動投稿はありません。</p>
             <div className="g-options">{[true,false].map(accept=><button key={String(accept)} onClick={()=>{
-              try {setState(claimLegacy(owner,accept));setLegacy(false);} catch {setShareNotice('引き継ぎに失敗しました');}
+              try {setState(claimLegacy(owner,accept));setLegacy(false);} catch {setSaveNotice('引き継ぎに失敗しました');}
             }}>{accept?'自分のデータを引き継ぐ':'引き継がない'}</button>)}</div>
           </section>}
           {failed && (tab==='quest'||tab==='history') && <div className="growth mx-auto mb-3 max-w-xl flex items-center gap-2 text-sm text-secondary" role="status">スキル情報を取得できませんでした。
             <button className="g-control" onClick={()=>void reload()}>再試行</button></div>}
+          <Suspense fallback={<p className="empty" role="status">読み込み中…</p>}>
           {tab === 'history' && (
             <div className="mb-4 sm:mb-5">
-              <StatsBar songs={SONGS} state={state} growth={growth} onSkillViewChange={setRecordSkillViewOpen} />
+              <StatsBar songs={SONGS} state={state} growth={growth} onAnalysis={() => {
+                openTab('quest'); setStartEtudes(true); setStartAnalysis(true);
+              }} />
             </div>
           )}
 
@@ -713,7 +671,13 @@ function App() {
               refreshToken={timelineRefreshToken}
               onRefreshingChange={setTimelineRefreshing}
               onThreadViewChange={setTimelineThreadOpen}
-              onLogSong={logTimelineSong}
+              key={authSession.user.id}
+              graph={graph}
+              onFriends={setFriendsPage}
+              attachments={[
+                ...state.livePlans.map(p => 'ライブ · ' + p.title),
+                ...SONGS.map(song => song.曲名 + ' · ' + song.アーティスト),
+              ].filter(label => label.length <= 200)}
             />
           )}
 
@@ -744,6 +708,7 @@ function App() {
               onLive={selectQuestLive}
               onManageLive={manageLive}
               startEtudes={startEtudes}
+              startAnalysis={startAnalysis}
               onOpenEtudes={() => { openTab('quest'); setStartEtudes(true); }}
               onSetFavoriteRoutes={setFavoriteRoutes}
               onEtude={selectEtude}
@@ -770,10 +735,11 @@ function App() {
               onDetailViewChange={setLiveDetailOpen}
             />
           )}
-          {tab === 'skills' && <SkillsTab state={state} onUpdateSkill={updateSkill} onResetAll={resetAllSkills} />}
-          {tab === 'history' && !recordSkillViewOpen && <HistoryTab state={state} onDeleteSession={deleteSession}
+          {tab === 'history' && <HistoryTab state={state} onDeleteSession={deleteSession}
+            onRecord={openPracticeLog}
             names={Object.fromEntries((growth?.skills??[]).map(s=>[s.code,s.name]))}
             onEdit={p=>openPracticeLog({...p,artist:p.artist??'',edit:p})}/>}
+          </Suspense>
         </main>
       </div>
 
@@ -783,13 +749,13 @@ function App() {
         <p className="card">{!state.activeSongId ? '挑戦する曲を選びましょう。' : practiced ? '今日の練習を記録しました。' : '今日の練習を記録しましょう。'}</p>
         <button className="action-pill" onClick={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('quest')}}>クエストを見る</button>
       </PracticeSheet>}
-      {shareNotice && (
-        <div className={`fixed left-1/2 top-4 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg px-4 py-3 text-center text-[length:var(--size-secondary)] font-medium ${shareNotice.includes('失敗') ? 'bg-red-950 text-red-100' : 'border border-divider bg-surface text-primary'}`} role="status">
-          {shareNotice}
+      {saveNotice && (
+        <div className="pointer-events-none fixed left-1/2 top-4 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl px-4 py-3 text-center text-sm border border-divider bg-surface text-primary" role="status">
+          {saveNotice}
         </div>
       )}
 
-      {showInstallPrompt && (
+      {!friendsPage && showInstallPrompt && (
         <div className="studio form-overlay fixed inset-0 z-[80] flex items-end justify-center bg-black/60" role="presentation">
           <section
             className="sheet"
@@ -855,6 +821,7 @@ function App() {
           profile={profile}
           email={authSession.user.email ?? ''}
           onClose={() => setShowProfileEditor(false)}
+          onFriends={() => { setShowProfileEditor(false); setFriendsPage('FF'); }}
           onSave={saveProfile}
           onSignOut={signOut}
         />
@@ -865,10 +832,11 @@ function App() {
       )}
 
       {selectedLog && <LogSessionModal growth={growth} song={selectedLog}
-        initialMeters={selectedLog.draftMeters ?? (logId ? state.songMetersBySongId[logId] : undefined) ?? emptyMeters}
+        initialMeters={selectedLog.edit ? selectedLog.edit.meters ?? emptyMeters :
+          selectedLog.draftMeters ?? (logId ? state.songMetersBySongId[logId] : undefined) ?? emptyMeters}
         plan={logId ? state.challengePlansBySongId[logId] : undefined} onClose={closePracticeLog} onSave={saveSession} />}
-      {celebrate.length>0 && <ShareGrowth userId={owner} lines={celebrate} onClose={()=>setCelebrate([])}
-        onShared={()=>{setTimelineRefreshToken(v=>v+1);setShareNotice('成長記録を共有しました');}}/>}
+      {friendsPage && owner === uid && <Suspense fallback={null}><FriendsSheet initial={friendsPage} graph={graph} refresh={refreshFriends}
+        failed={ffFailed} close={() => { setFriendsPage(null); sessionStorage.removeItem(inviteKey); }} /></Suspense>}
     </div>
   );
 }

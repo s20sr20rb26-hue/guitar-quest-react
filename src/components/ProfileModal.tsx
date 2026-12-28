@@ -10,6 +10,7 @@ interface ProfileModalProps {
   profile: Profile;
   email: string;
   onClose: () => void;
+  onFriends: () => void;
   onSignOut: () => Promise<void>;
   onSave: (username: string, avatarFile?: File, removeAvatar?: boolean) => Promise<void>;
 }
@@ -18,7 +19,7 @@ function profileInitial(username: string): string {
   return Array.from(username.trim())[0]?.toUpperCase() || 'G';
 }
 
-export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highlights,published,onPublish }: ProfileModalProps) {
+export function ProfileModal({ profile, email, onFriends, onClose, onSignOut, onSave,highlights,published,onPublish }: ProfileModalProps) {
   const [visible,setVisible]=useState(Object.keys(published??{}));
   const [touched,setTouched]=useState(false);
   useEffect(()=>{if(!touched) setVisible(Object.keys(published??{}));},[published,touched]);
@@ -159,9 +160,10 @@ export function ProfileModal({ profile, email, onClose, onSignOut, onSave,highli
             </div>
           </div>
 
+          <button type="button" className="secondary" onClick={onFriends}>マイQR・FF管理</button>
           {highlights && <fieldset>
             <legend className="font-semibold">プロフィールに公開する成長記録</legend>
-            <p className="text-sm text-muted">選んだ項目の現在の値をログイン中のユーザーに公開します。</p>
+            <p className="text-sm text-muted">選んだ項目の現在の値を相互フォロー中の人に公開します。</p>
             <div className="card listcard mt-3">
               {Object.entries(highlights).map(([key,value])=><label className="row skill" key={key}>
                 <input type="checkbox" className="size-5 shrink-0 accent-white" checked={visible.includes(key)} disabled={!value&&!visible.includes(key)}

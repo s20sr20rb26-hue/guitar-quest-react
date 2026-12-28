@@ -5,20 +5,25 @@ import { SongArtwork } from './SongArtwork';
 import { dayNumber, practiceWeek } from '@/lib/practiceWeek';
 import type { QuestState } from '@/lib/quest';
 
-export function SheetHeader({ title, close, disabled, id }: {
+export function SheetHeader({ title, close, disabled, id, actions, badge }: {
   title: string;
   close: () => void;
   disabled?: boolean;
   id?: string;
+  actions?: ReactNode;
+  badge?: ReactNode;
 }) {
   return (
     <div className="sheet-top">
       <div className="handle" />
       <div className="between">
-        <h2 id={id}>{title}</h2>
-        <button type="button" className="circle tool" onClick={close} disabled={disabled} aria-label="閉じる" title="閉じる">
-          <X size={18} />
-        </button>
+        <h2 className="row" id={id}>{title}{badge}</h2>
+        <div className="row">
+          {actions}
+          <button type="button" className="circle tool" onClick={close} disabled={disabled} aria-label="閉じる" title="閉じる">
+            <X size={18} />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -27,12 +32,16 @@ export function SheetHeader({ title, close, disabled, id }: {
 export function PracticeSheet({
   title,
   children,
+  actions,
+  badge,
   close,
   view = 'quest-sheet',
 }: {
   title: string;
   children: ReactNode;
-  view?: 'quest-sheet' | 'timeline-song-search' | 'timeline-note-compose';
+  actions?: ReactNode;
+  badge?: ReactNode;
+  view?: 'quest-sheet' | 'timeline-note-compose';
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -70,7 +79,7 @@ export function PracticeSheet({
       }}
     >
       <div className="sheet">
-        <SheetHeader title={title} close={cancel} />
+        <SheetHeader title={title} close={cancel} actions={actions} badge={badge} />
         {children}
       </div>
     </dialog>

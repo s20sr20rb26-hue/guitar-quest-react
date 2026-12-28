@@ -1,8 +1,8 @@
 import { SheetHeader } from './PracticeSheet';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Award, Share2 } from 'lucide-react';
-import { createTimelineNote, type TimelinePost } from '@/lib/social';
+import { Award } from 'lucide-react';
+import { type TimelinePost } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { Avatar } from './Avatar';
 
@@ -18,45 +18,6 @@ export function UnlockCard({ lines }: { lines: string[] }) {
           {line}
         </p>
       ))}
-    </div>
-  );
-}
-
-export function ShareGrowth({
-  userId,
-  lines,
-  onClose,
-  onShared,
-}: {
-  userId: string;
-  lines: string[];
-  onClose: () => void;
-  onShared: () => void;
-}) {
-  const [status, setStatus] = useState('');
-  const share = async () => {
-    setStatus('送信中');
-    try {
-      await createTimelineNote(userId, ['SKILL UNLOCKED', ...lines].join('\n'));
-      onShared();
-      onClose();
-    } catch {
-      setStatus('共有に失敗しました');
-    }
-  };
-  return (
-    <div className="studio form-overlay fixed inset-0 z-[90] flex items-end justify-center bg-black/60" role="dialog" aria-modal="true" aria-label="成長記録">
-      <section className="sheet">
-        <SheetHeader title="成長記録" close={onClose} disabled={status === '送信中'} />
-        <UnlockCard lines={lines} />
-        <div className="mt-4 flex flex-wrap justify-between gap-2">
-          <button className="action-pill" disabled={status === '送信中'} onClick={share}>
-            <Share2 size={18} />
-            タイムラインに共有
-          </button>
-        </div>
-        {status && <p role="status">{status}</p>}
-      </section>
     </div>
   );
 }
