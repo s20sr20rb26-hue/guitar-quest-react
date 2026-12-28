@@ -8,31 +8,16 @@ export function dayNumber(value: string | Date) {
 }
 
 export function practiceWeek(state: QuestState, today: number) {
-  const start = state.weekStartedAt ? dayNumber(state.weekStartedAt) : today;
   const days = Array.from({ length: 7 }, (_, i) => today - 6 + i);
   const recent = state.sessions.filter((s) => days.includes(dayNumber(s.date)));
   const minutes = days.map((day) =>
     recent.reduce((sum, s) => (dayNumber(s.date) === day ? sum + s.durationMin : sum), 0),
-  );
-  const practiced = new Set(
-    state.sessions.flatMap((s) => {
-      const day = dayNumber(s.date);
-      return state.weeklySongNo &&
-        s.songNo === state.weeklySongNo &&
-        day >= start &&
-        day <= today &&
-        s.durationMin > 0
-        ? [day]
-        : [];
-    }),
   );
   return {
     recent: recent.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)),
     days,
     minutes,
     total: minutes.reduce((a, b) => a + b, 0),
-    count: Math.min(practiced.size, 7),
-    done: practiced.has(today) || practiced.size >= 7,
   };
 }
 

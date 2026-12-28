@@ -1,3 +1,5 @@
+import { defaultPlan, dateKey, type ChallengePlan, type QuestMode, type SongMeters } from './challenge';
+import { dayNumber } from './practiceWeek';
 import type { Song } from '@/types';
 import { DEFAULT_SKILL_LEVELS as GENERATED_SKILL_LEVELS, parseSkillNames } from '@/data/skills';
 
@@ -27,6 +29,7 @@ export interface PracticeSession {
 }
 
 export interface PracticeTarget {
+  draftMeters?: SongMeters;
   edit?: PracticeSession;
   songNo: number;
   songName: string;
@@ -64,8 +67,13 @@ export interface QuestState {
   completedSongNos: number[];
   currentGoal: string | null;
   favoriteRoutes: string[];
-  weeklySongNo: number | null;
-  weekStartedAt: string | null;
+  mode: QuestMode;
+  activeLiveId: string | null;
+  activeSongId: string | null;
+  etudeSongId: string | null;
+  songMetersBySongId: Record<string, SongMeters>;
+  challengePlansBySongId: Record<string, ChallengePlan>;
+  migratingSongId?: string;
   sessions: PracticeSession[];
   skillLevels: Record<string, number>;
   skillBaselineRemoved: boolean;
@@ -85,6 +93,8 @@ interface LegacyLivePlan {
 }
 
 type StoredQuestState = Partial<QuestState> & {
+  weeklySongNo?: number;
+  weekStartedAt?: string;
   livePlan?: LegacyLivePlan;
   livePlans?: Partial<LivePlan>[];
 };
@@ -116,8 +126,38 @@ function normalizeLivePlan(plan: Partial<LivePlan> | LegacyLivePlan, fallbackId:
   };
 }
 
-function makeInitialLivePlan(): LivePlan {
-  return createLivePlan('次のライブ');
+function selection(parsed: StoredQuestState) {
+  const etudeSongId = parsed.etudeSongId ?? (parsed.weeklySongNo ? String(parsed.weeklySongNo) : null);
+  const plans = parsed.challengePlansBySongId ?? {};
+  let migratingSongId = parsed.migratingSongId;
+  if (etudeSongId && !plans[etudeSongId]) {
+    const start = parsed.weekStartedAt ? dayNumber(parsed.weekStartedAt) : dayNumber(new Date());
+    plans[etudeSongId] = defaultPlan(start, parsed.songMetersBySongId?.[etudeSongId]);
+    migratingSongId = etudeSongId;
+  }
+  return {
+    mode: parsed.mode ?? 'etude',
+    activeSongId: parsed.activeSongId ?? (parsed.mode === 'live' ? null : etudeSongId),
+    activeLiveId: parsed.activeLiveId ?? null, etudeSongId, migratingSongId,
+    songMetersBySongId: parsed.songMetersBySongId ?? {}, challengePlansBySongId: plans,
+  };
+}
+
+export function importPracticeDays(state: QuestState, sessions: PracticeSession[], finish: boolean): QuestState {
+  const id = state.migratingSongId;
+  if (!id) return state;
+  const plan = state.challengePlansBySongId[id];
+  if (!plan) return state;
+  const records = { ...plan.records };
+  for (const session of sessions) {
+    if (String(session.songNo) !== id || !session.durationMin) continue;
+    const day = dateKey(dayNumber(session.date));
+    if (day >= plan.startDate && day <= plan.endDate) records[session.id] = day;
+  }
+  const completedDates = [...new Set(Object.values(records))].sort();
+  return { ...state, migratingSongId: finish ? undefined : id, challengePlansBySongId: {
+    ...state.challengePlansBySongId, [id]: { ...plan, completedDates, records },
+  } };
 }
 
 export function legacyAvailable(userId: string) {
@@ -140,7 +180,9 @@ export function claimLegacy(userId:string, accept:boolean) {
     completedSongNos:[...new Set([...old.completedSongNos,...saved.completedSongNos])],
     sessions:[...saved.sessions,...old.sessions.filter(s=>!saved.sessions.some(t=>t.id===s.id))],
     livePlans:[...old.livePlans,...saved.livePlans.filter(p=>!old.livePlans.some(t=>t.id===p.id) && (p.title!=='次のライブ'||p.externalSongs.length||p.songNos.length||p.date))],
-    weeklySongNo:saved.weeklySongNo??old.weeklySongNo, weekStartedAt:saved.weekStartedAt??old.weekStartedAt,
+    ...selection(saved.activeSongId || saved.mode === 'live' ? saved : old),
+    songMetersBySongId:{...old.songMetersBySongId,...saved.songMetersBySongId},
+    challengePlansBySongId:{...old.challengePlansBySongId,...saved.challengePlansBySongId},
     favoriteRoutes:saved.favoriteRoutes.length?saved.favoriteRoutes:old.favoriteRoutes,
     skillLevels:Object.fromEntries([...new Set([...Object.keys(old.skillLevels),...Object.keys(saved.skillLevels)])]
       .map(name=>[name,Math.max(saved.skillLevels[name]??0,old.skillLevels[name]??0)]))};
@@ -154,17 +196,18 @@ export function loadState(userId?: string): QuestState {
     const raw = localStorage.getItem(userId ? STORAGE_KEY+':'+userId : STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoredQuestState;
-      const livePlans = Array.isArray(parsed.livePlans) && parsed.livePlans.length > 0
-        ? parsed.livePlans.map((plan, index) => normalizeLivePlan(plan, `live-${index}`))
+      const livePlans = Array.isArray(parsed.livePlans)
+        ? parsed.livePlans.map((plan, index) => normalizeLivePlan(plan, `live-${index}`)).filter(p => parsed.mode || p.title !== '次のライブ' || p.date || p.songNos.length || p.externalSongs.length || p.archivedAt)
         : parsed.livePlan
           ? [normalizeLivePlan(parsed.livePlan, 'live-migrated')]
-          : [makeInitialLivePlan()];
+          : [];
       const availableLive = livePlans.find((plan) => !plan.archivedAt);
       const savedActiveLive = livePlans.find(
         (plan) => plan.id === parsed.activeLivePlanId && !plan.archivedAt
       );
 
-      return {
+      return importPracticeDays({
+        ...selection(parsed),
         recentQuests: parsed.recentQuests ?? [],
         questQueue: parsed.questQueue ?? [],
         experiencedSongNos: parsed.experiencedSongNos ?? [],
@@ -172,31 +215,27 @@ export function loadState(userId?: string): QuestState {
         completedSongNos: parsed.completedSongNos ?? [],
         currentGoal: parsed.currentGoal ?? null,
         favoriteRoutes: parsed.favoriteRoutes ?? [],
-        weeklySongNo: parsed.weeklySongNo ?? null,
-        weekStartedAt: parsed.weekStartedAt ?? null,
         sessions: parsed.sessions ?? [],
         skillLevels: { ...DEFAULT_SKILL_LEVELS, ...parsed.skillLevels },
         skillBaselineRemoved: true,
         livePlans,
         activeLivePlanId: savedActiveLive?.id ?? availableLive?.id ?? null,
-      };
+      }, parsed.sessions ?? [], false);
     }
   } catch {
     // ignore
   }
 
-  const initialLive = makeInitialLivePlan();
   return {
     completedSongNos: [],
     currentGoal: null,
     favoriteRoutes: [],
-    weeklySongNo: null,
-    weekStartedAt: null,
+    ...selection({}),
     sessions: [],
     skillLevels: { ...DEFAULT_SKILL_LEVELS },
     skillBaselineRemoved: true,
-    livePlans: [initialLive],
-    activeLivePlanId: initialLive.id,
+    livePlans: [],
+    activeLivePlanId: null,
   };
 }
 
@@ -235,14 +274,6 @@ export function getServiceFromUrl(url: string): ExternalSong['service'] {
   if (lower.includes('itunes.apple.com')) return 'iTunes';
   if (lower.includes('music.apple.com')) return 'Apple Music';
   return 'URL';
-}
-
-export function getWeekProgress(weekStartedAt: string | null): { day: number; percent: number } {
-  if (!weekStartedAt) return { day: 1, percent: 14 };
-  const start = new Date(weekStartedAt).getTime();
-  const diff = Date.now() - start;
-  const day = Math.min(7, Math.max(1, Math.floor(diff / 86400000) + 1));
-  return { day, percent: Math.round((day / 7) * 100) };
 }
 
 export function recommendNextSongs(

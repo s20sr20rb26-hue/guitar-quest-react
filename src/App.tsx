@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import type { Song, AppTab } from '@/types';
 import { INITIAL_SONGS } from '@/data/songs';
 import {
-  loadState,
+  loadState, importPracticeDays,
   saveState,
   legacyAvailable, claimLegacy,
   getServiceFromUrl,
@@ -23,7 +23,8 @@ import { useGrowth } from '@/lib/useGrowth';
 import { catalog, toSession, resolveSong, profileItems, type PracticeDetails } from '@/lib/growth';
 import { ShareGrowth } from '@/components/GrowthProfile';
 import { PracticeSheet, SheetHeader, WeekHistory } from '@/components/PracticeSheet';
-import { dayNumber, practiceWeek } from '@/lib/practiceWeek';
+import { activate, dateKey, emptyMeters, forgetPractice, linkLive, recordPractice, setlist, songId, songShade, type SongMeters } from '@/lib/challenge';
+import { dayNumber } from '@/lib/practiceWeek';
 import { HistoryTab } from '@/components/HistoryTab';
 import { LogSessionModal } from '@/components/LogSessionModal';
 import { SkillsTab } from '@/components/SkillsTab';
@@ -71,6 +72,8 @@ function App() {
     return ()=>window.clearTimeout(timer);
   },[pendingReward]);
   const [tab, setTab] = useState<AppTab>('quest');
+  const [startEtudes, setStartEtudes] = useState(false);
+  const [liveStart, setLiveStart] = useState<string>();
   const [panel,setPanel]=useState<'week'|'notice'|null>(null);
   const [today,setToday]=useState(()=>dayNumber(new Date()));
   useEffect(()=>{
@@ -108,15 +111,13 @@ function App() {
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIosDevice, setIsIosDevice] = useState(false);
-  const activeLivePlan = state.livePlans.find(
-    (plan) => plan.id === state.activeLivePlanId && !plan.archivedAt
-  ) ?? null;
-
   useEffect(()=>{
     setOwner(uid??'');
     if(uid) setState(loadState(uid));
     setLegacy(Boolean(uid && legacyAvailable(uid)));
     setLogTarget(null);
+    setStartEtudes(false);
+    setLiveStart(undefined);
     setCelebrate([]);
     setPendingReward([]);
     setShowProfileEditor(false);
@@ -128,6 +129,21 @@ function App() {
   useEffect(() => {
     if(uid && owner===uid) saveState(local,uid);
   }, [local,uid,owner]);
+
+  useEffect(() => {
+    if (growth && uid === owner && local.migratingSongId) {
+      setState(prev => importPracticeDays(prev, growth.history.map(toSession), true));
+    }
+  }, [growth, uid, owner, local.migratingSongId]);
+
+  useEffect(() => {
+    if (local.mode !== 'live' || !local.activeLiveId) return;
+    const linked = local.livePlans.find(p => p.id === local.activeLiveId);
+    const tracks = linked && setlist(linked, SONGS, local).tracks;
+    if (!tracks || (tracks.length ? !tracks.some(t => t.id === local.activeSongId) : local.activeSongId !== null)) {
+      setState(prev => linkLive(prev, SONGS, today, prev.activeLiveId));
+    }
+  }, [local, SONGS, today]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -288,13 +304,9 @@ function App() {
         completed.add(songNo);
       }
       const recent=(prev.recentQuests??[]).filter(no=>no!==songNo);
-      if(completed.has(songNo) && prev.weeklySongNo===songNo) recent.unshift(songNo);
+      if(completed.has(songNo) && prev.activeSongId===String(songNo)) recent.unshift(songNo);
       return { ...prev, completedSongNos: [...completed], recentQuests:recent.slice(0,3) };
     });
-  }, []);
-
-  const setGoal = useCallback((goal: string | null) => {
-    setState((prev) => ({ ...prev, currentGoal: goal }));
   }, []);
 
   const setFavoriteRoutes = useCallback((routes: string[]) => {
@@ -302,15 +314,19 @@ function App() {
       ...prev,
       favoriteRoutes: routes,
       currentGoal: routes[0] ?? prev.currentGoal,
-      weeklySongNo: null,
-      weekStartedAt: null,
     }));
   }, []);
 
-  const setWeeklySong = useCallback((songNo: number) => {
-    setState((prev) => ({ ...prev, weeklySongNo: songNo, weekStartedAt: new Date().toISOString(),
-      questQueue:(prev.questQueue??[]).filter(no=>no!==songNo), lastTaskSeen:undefined }));
-  }, []);
+  const selectEtude = (no?: number) => {
+    setState(prev => {
+      const id = no ? String(no) : prev.etudeSongId;
+      return { ...activate(prev, 'etude', null, id, today),
+        questQueue: (prev.questQueue ?? []).filter(n => String(n) !== id) };
+    });
+  };
+  const selectQuestLive = (liveId: string | null, song?: string) => {
+    setState(prev => linkLive(prev, SONGS, today, liveId, song));
+  };
 
   const selectLivePlan = useCallback((id: string) => {
     setState((prev) => {
@@ -441,16 +457,6 @@ function App() {
     openPracticeLog({ songNo: song.No, songName: song.曲名, artist: song.アーティスト });
   }, [openPracticeLog]);
 
-  const logExternalSession = useCallback((song: ExternalSong) => {
-    openPracticeLog({
-      songNo: 0,
-      songName: song.title,
-      artist: song.artist || '未設定',
-      externalSongId: song.id,
-      artworkUrl: song.artworkUrl,
-    });
-  }, [openPracticeLog]);
-
   const logTimelineSong = useCallback((target: PracticeTarget) => {
     replaceAppHistoryView('practice-log', { practiceTarget: target, owner:uid });
     setLogTarget(target);
@@ -467,7 +473,7 @@ function App() {
 
   const saveSession = useCallback(
     async (durationMin: number, memo: string, rating: number, focus: string, practiceDate: string,
-      details:PracticeDetails,changes:Record<string,number>,id:string) => {
+      details:PracticeDetails,changes:Record<string,number>,id:string,meters?:SongMeters) => {
       if (!logTarget || !authSession) return;
       const target = logTarget;
       const now = target.edit?new Date(target.edit.date):new Date();
@@ -491,6 +497,7 @@ function App() {
       };
       if(growth){
         const updated=await mutate('gq_log',{entry:session,stages:changes,editing:Boolean(target.edit)});
+        setState(prev => recordPractice(prev, { ...target, songNo: session.songNo }, session, meters));
         closePracticeLog();
         if(details.shared) setTimelineRefreshToken(v=>v+1);
         const changesText=(updated?.skills??[]).flatMap(k=>{
@@ -506,7 +513,10 @@ function App() {
         return;
       }
       if(target.edit) throw new Error('再接続してください');
-      setState((prev) => prev.sessions.some(p=>p.id===id)?prev:{ ...prev, sessions: [session, ...prev.sessions] });
+      setState(prev => prev.sessions.some(p => p.id === id) ? prev : {
+        ...recordPractice(prev, { ...target, songNo: session.songNo }, session, meters),
+        sessions: [session, ...prev.sessions],
+      });
       closePracticeLog();
       if(!details.shared){
         setShareNotice('この端末に非公開で保存しました');
@@ -538,12 +548,15 @@ function App() {
 
   const deleteSession = useCallback((id: string) => {
     if(growth?.history.some(p=>p.id===id)){
-      void mutate('gq_remove',{sid:id}).then(()=>setTimelineRefreshToken(v=>v+1))
+      void mutate('gq_remove',{sid:id}).then(() => {
+        setState(prev => forgetPractice(prev, id));
+        setTimelineRefreshToken(v=>v+1);
+      })
         .catch(()=>setShareNotice('削除に失敗しました'));
       return;
     }
     setState((prev) => ({
-      ...prev,
+      ...forgetPractice(prev, id),
       sessions: prev.sessions.filter((s) => s.id !== id),
     }));
     if (authSession && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
@@ -594,13 +607,22 @@ function App() {
   const displayName = profile?.username || String(authSession.user.user_metadata.username || authSession.user.email?.split('@')[0] || 'ギタリスト');
   const openTab=(next:AppTab)=>{
     setTab(next);
+    setStartEtudes(false);
+    setLiveStart(undefined);
     setShareNotice('');
     window.scrollTo(0,0);
   };
   const studio=tab==='quest'||tab==='courses';
-  const taskId=today+':'+state.weeklySongNo;
-  const practiced=practiceWeek(state,today).done;
-  const taskRead=practiced||state.lastTaskSeen===taskId;
+  const logId = selectedLog && songId(selectedLog);
+  const taskId = today + ':' + state.activeSongId;
+  const activePlan = state.activeSongId && state.challengePlansBySongId[state.activeSongId];
+  const practiced = activePlan && activePlan.completedDates.includes(dateKey(today));
+  const taskRead = practiced || state.lastTaskSeen === taskId;
+  const manageLive = (id?: string) => {
+    openTab('live');
+    if (id) selectLivePlan(id);
+    setLiveStart(id ?? 'create');
+  };
   const navItems = tabs.map(({ key, label, icon: Icon }) => (
     <button
       key={key}
@@ -608,8 +630,8 @@ function App() {
       className={'nav-'+key}
       aria-label={key==='courses'?'曲ライブラリ':label}
       title={key==='courses'?'曲ライブラリ':label}
-      onClick={() => key==='history' && tab!=='history' && window.matchMedia('(max-width:639px)').matches ? setPanel('week') : openTab(key)}
-      aria-current={(panel==='week'?'history':tab) === key ? 'page' : undefined}
+      onClick={() => openTab(key)}
+      aria-current={tab === key ? 'page' : undefined}
     >
       <Icon size={22} strokeWidth={1.85} aria-hidden="true" />
       {key==='live' && <Volume2 className="sound" aria-hidden="true" size={17}/>}
@@ -622,10 +644,12 @@ function App() {
     (tab === 'live' && liveDetailOpen);
 
   return (
-    <div className={'app-shell min-h-screen bg-canvas text-primary'+(studio?' studio-screen':'')}>
+    <div className={'app-shell min-h-screen bg-canvas text-primary studio-screen' + (tab === 'quest' ? ' quest-page' : ' sub-page')}
+      style={{ '--shade': songShade(state.activeSongId) } as React.CSSProperties}>
       <div className={'relative app-surface'+(selectedLog?' logging':'')}>
+        <div className="studio-ambient" aria-hidden="true" />
         {!focusedViewOpen && (
-          <header className={'app-header pt-safe '+(studio?'relative':'sticky top-0 z-40 bg-canvas')}>
+          <header className="app-header pt-safe relative">
             <div className="app-toolbar">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-canvas">
@@ -667,7 +691,7 @@ function App() {
           </header>
         )}
 
-        <main className={studio?'studio-main':tab === 'timeline' ? 'timeline-main' : 'mx-auto max-w-6xl px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-10'}>
+        <main className={tab === 'timeline' ? 'timeline-main' : 'studio-main' + (tab === 'history' ? ' studio records' : '')}>
           {legacy && !focusedViewOpen && <section className="growth mx-auto mb-3 max-w-xl bg-surface p-4">
             <h3>この端末の旧データを引き継ぎますか？</h3>
             <p className="my-2 text-sm text-secondary">以前の記録とクエストが自分のものなら、{displayName} の端末データに追加できます。自動投稿はありません。</p>
@@ -712,17 +736,27 @@ function App() {
               state={state}
               onToggleComplete={toggleComplete}
               onLogSession={logSession}
-              onSetGoal={setGoal}
+              onLogTrack={(target, meters) => openPracticeLog({ ...target, draftMeters: meters })}
+              onSavePlan={(id, plan) => setState(prev => ({
+                ...prev, migratingSongId: prev.migratingSongId === id ? undefined : prev.migratingSongId,
+                challengePlansBySongId: { ...prev.challengePlansBySongId, [id]: plan },
+              }))}
+              onLive={selectQuestLive}
+              onManageLive={manageLive}
+              startEtudes={startEtudes}
+              onOpenEtudes={() => { openTab('quest'); setStartEtudes(true); }}
               onSetFavoriteRoutes={setFavoriteRoutes}
-              onSetWeeklySong={setWeeklySong}
+              onEtude={selectEtude}
             />
           )}
           {tab === 'live' && (
             <LiveTab
               songs={SONGS}
-              livePlans={state.livePlans}
-              activeLivePlan={activeLivePlan}
-              sessions={state.sessions}
+              state={state}
+              today={today}
+              initial={liveStart}
+              onLink={(liveId, song) => { selectQuestLive(liveId, song); openTab('quest'); }}
+              onLogTrack={openPracticeLog}
               onSelectLivePlan={selectLivePlan}
               onCreateLivePlan={addLivePlan}
               onUpdateLivePlan={updateLivePlan}
@@ -732,8 +766,6 @@ function App() {
               onRemoveLiveSong={removeLiveSong}
               onAddExternalSong={addExternalSong}
               onRemoveExternalSong={removeExternalSong}
-              onLogSession={logSession}
-              onLogExternalSession={logExternalSession}
               onLogLiveSession={logLiveSession}
               onDetailViewChange={setLiveDetailOpen}
             />
@@ -748,7 +780,7 @@ function App() {
       {panel==='week' && <WeekHistory state={state} close={()=>setPanel(null)}
         openHistory={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('history')}}/>}
       {panel==='notice' && <PracticeSheet title="通知" close={()=>setPanel(null)}>
-        <p className="card">{!state.weeklySongNo?'今週のおすすめ曲が届いています。':practiced?'今日の課題を達成しました。':'今日の課題が届いています。'}</p>
+        <p className="card">{!state.activeSongId ? '挑戦する曲を選びましょう。' : practiced ? '今日の練習を記録しました。' : '今日の練習を記録しましょう。'}</p>
         <button className="action-pill" onClick={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('quest')}}>クエストを見る</button>
       </PracticeSheet>}
       {shareNotice && (
@@ -832,7 +864,9 @@ function App() {
         <nav className="bottom-nav" aria-label="メイン">{navItems}</nav>
       )}
 
-      {selectedLog && <LogSessionModal growth={growth} song={selectedLog} onClose={closePracticeLog} onSave={saveSession} />}
+      {selectedLog && <LogSessionModal growth={growth} song={selectedLog}
+        initialMeters={selectedLog.draftMeters ?? (logId ? state.songMetersBySongId[logId] : undefined) ?? emptyMeters}
+        plan={logId ? state.challengePlansBySongId[logId] : undefined} onClose={closePracticeLog} onSave={saveSession} />}
       {celebrate.length>0 && <ShareGrowth userId={owner} lines={celebrate} onClose={()=>setCelebrate([])}
         onShared={()=>{setTimelineRefreshToken(v=>v+1);setShareNotice('成長記録を共有しました');}}/>}
     </div>

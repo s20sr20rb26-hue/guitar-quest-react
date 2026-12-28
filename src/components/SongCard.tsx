@@ -125,6 +125,7 @@ export function Heading({ title, action }: { title: string; action?: SectionActi
 
 export interface SongActions {
   state: QuestState;
+  etudes?: boolean;
   onQueue: (no: number) => void;
   onDetail: (song: Song) => void;
 }
@@ -139,8 +140,8 @@ export function QueueButton({
   full?: boolean;
 }) {
   const { state, onQueue } = actions;
-  const current = state.weeklySongNo === song.No;
-  const added = current || state.questQueue?.includes(song.No) || false;
+  const current = state.activeSongId === String(song.No) && (!actions.etudes || state.mode === 'etude');
+  const added = current || (!actions.etudes && state.questQueue?.includes(song.No)) || false;
   const title = current ? '挑戦中' : added ? 'クエストリストから外す' : 'クエストに追加';
   return (
     <button
@@ -221,7 +222,7 @@ export function SongDetail({
   onLog: () => void;
   onComplete: () => void;
 }) {
-  const current = state.weeklySongNo === song.No;
+  const current = state.activeSongId === String(song.No);
   const complete = state.completedSongNos.includes(song.No);
   const score = growth
     ? recommendations(growth, state, [song], 'ステップアップ', undefined, true, true)[0]?.score

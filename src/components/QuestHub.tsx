@@ -9,6 +9,9 @@ import { Difficulty, Heading, QueueButton, SongDetail, SongInfo, SongList, type 
 import { Experience, SkillSummary } from './SkillSummary';
 import { SkillTree } from './SkillTree';
 import { PracticeSheet } from './PracticeSheet';
+import { recommendNextSongs } from '@/lib/quest';
+import { Ring } from './LiveShared';
+import { songShade } from '@/lib/challenge';
 import { GrowthAdmin, type Manage } from './GrowthAdmin';
 
 const tabs = ['クエスト', 'スキル', 'エチュード'];
@@ -19,20 +22,6 @@ const modes: [Mode, string][] = [
   ['得意技強化', '得意'],
   ['復習', '復習'],
 ];
-const shades: Record<number, string> = {
-  13: '#265249',
-  26: '#4a303f',
-  88: '#283a5b',
-  27: '#443e34',
-  4: '#344654',
-  1: '#293a48',
-  2: '#593e2a',
-  89: '#42354f',
-};
-function songShade(song: Song) {
-  return shades[song.No] ?? `hsl(${(song.No * 137) % 360} 35% 22%)`;
-}
-
 type Panel = 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
 
 function Etudes({
@@ -80,29 +69,12 @@ function Etudes({
         </button>
       )}
       {pick ? (
-        <div className="feature card" style={{ '--pick-shade': songShade(pick.song) } as React.CSSProperties}>
+        <div className="feature card" style={{ '--pick-shade': songShade(String(pick.song.No)) } as React.CSSProperties}>
           <div className="between feature-header">
             <Difficulty level={pick.song.Lv} />
             <div className="row rating">
-              <small>マッチ度</small>
-              <div className="score">
-                <svg className="score-gauge" viewBox="0 0 48 48" fill="none" strokeWidth="3.5" aria-hidden="true">
-                  <circle cx="24" cy="24" r="21" stroke="#303036" />
-                  <circle
-                    cx="24"
-                    cy="24"
-                    r="21"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    pathLength="100"
-                    strokeDasharray={pick.score + ' 100'}
-                  />
-                </svg>
-                <strong>
-                  {pick.score}
-                  <span>%</span>
-                </strong>
-              </div>
+              <small>おすすめ度</small>
+              <Ring value={pick.score} label="おすすめ度" />
             </div>
           </div>
           <button className="song" onClick={() => actions.onDetail(pick.song)}>
@@ -115,7 +87,7 @@ function Etudes({
       )}
       {options.length > 1 ? (
         <>
-          <Heading title="その他" action={{ label: '全曲を見る', icon: Music, onClick: library }} />
+          <Heading title="ほかのおすすめ" action={{ label: '全曲を見る', icon: Music, onClick: library }} />
           <SongList songs={options.slice(1, limit).map((o) => o.song)} actions={actions} />
         </>
       ) : (
@@ -132,18 +104,13 @@ function Etudes({
 
 export function QuestHub(props: QuestTabProps & { library: boolean; manage: Manage }) {
   const { state, growth, songs, library, manage, onTab, onQueue } = props;
-  const [view, setView] = useState(0);
+  const [view, setView] = useState(props.startEtudes ? 2 : 0);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [detail, setDetail] = useState<Song>();
   const [skill, setSkill] = useState<Skill>();
   const [focus, setFocus] = useState<Skill>();
   const [admin, setAdmin] = useState(false);
-  const current = songs.find((s) => s.No === state.weeklySongNo);
-  const suggested =
-    current ??
-    (growth ? recommendations(growth, state, songs, 'ステップアップ')[0]?.song : undefined) ??
-    songs.find((s) => !state.completedSongNos.includes(s.No)) ??
-    songs[0];
+  const current = songs.find(s => String(s.No) === state.activeSongId);
   const close = () => {
     setPanel(null);
     returnFromAppHistoryView('quest-sheet');
@@ -158,14 +125,15 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
     onTab('courses');
   };
   const pick = (song: Song) => {
-    if (state.weeklySongNo !== song.No) props.onSetWeeklySong(song.No);
+    props.onEtude(song.No);
     close();
     if (library) onTab('quest');
     else changeView(0);
   };
   const actions: SongActions = {
     state,
-    onQueue,
+    onQueue: view === 2 && !library ? no => { props.onEtude(no); changeView(0); } : onQueue,
+    etudes: view === 2 && !library,
     onDetail: (s) => {
       setDetail(s);
       setPanel('song');
@@ -184,11 +152,14 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
     list: 'スキル一覧',
     skill: skill?.name ?? 'スキル',
   };
-  if (!suggested) return <p>曲がありません</p>;
-  const quest = !library && !admin && view === 0;
+  const changeSong = () => {
+    if (state.mode === 'live' && state.activeLiveId) return props.onManageLive(state.activeLiveId);
+    close();
+    if (library) props.onOpenEtudes();
+    else changeView(2);
+  };
   return (
-    <div className="studio" style={{ '--shade': songShade(suggested) } as React.CSSProperties}>
-      <div className={'studio-ambient' + (quest ? '' : ' quiet')} aria-hidden="true" />
+    <div className="studio">
       {library ? (
         <CoursesTab songs={songs} actions={actions} />
       ) : (
@@ -221,13 +192,14 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
                 <QuestTab
                   props={props}
                   actions={actions}
-                  song={suggested}
+                  etudes={() => changeView(2)}
                   options={() => setPanel('options')}
                   skill={openSkill}
                   skills={() => changeView(1)}
                 />
               )}
               {view !== 0 && !growth && <p className="empty">スキルデータを待っています</p>}
+              {view === 2 && !growth && <SongList songs={recommendNextSongs(songs, state)} actions={actions} />}
               {view === 1 && growth && (
                 <SkillSummary
                   growth={growth}
@@ -259,7 +231,7 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
               state={state}
               growth={growth}
               onPick={() => pick(detail)}
-              onChange={openLibrary}
+              onChange={changeSong}
               onLog={() => {
                 setPanel(null);
                 props.onLogSession(detail);
@@ -269,11 +241,11 @@ export function QuestHub(props: QuestTabProps & { library: boolean; manage: Mana
           )}
           {panel === 'options' && (
             <>
-              <div className="card song">
-                <SongInfo song={suggested} hero />
-              </div>
-              <button className="action-pill" onClick={openLibrary}>
-                別の曲に変更
+              {current && <div className="card song">
+                <SongInfo song={current} hero />
+              </div>}
+              <button className="action-pill" onClick={changeSong}>
+                {current ? "別の曲に変更" : "エチュードから曲を選ぶ"}
               </button>
               <button className="secondary" onClick={() => setPanel('conditions')}>
                 奏法・ジャンルから選ぶ

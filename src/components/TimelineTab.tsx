@@ -1,3 +1,4 @@
+import { PracticeSheet } from './PracticeSheet';
 import {
   ArrowLeft,
   ChevronRight,
@@ -417,7 +418,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                         <button type="button" onClick={() => setDeleteCommentId(null)} className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-white/5 hover:text-primary" aria-label="削除をやめる"><X className="h-4 w-4" /></button>
                       </div>
                     ) : (
-                      <button type="button" onClick={() => setDeleteCommentId(comment.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-red-950/50 hover:text-red-300" aria-label="コメントを削除"><Trash2 className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => setDeleteCommentId(comment.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-white" aria-label="コメントを削除"><Trash2 className="h-4 w-4" /></button>
                     )
                   )}
                 </div>
@@ -469,7 +470,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
           <button type="button" onClick={() => void loadPosts()} className="mt-4 min-h-11 rounded-full bg-raised px-5 text-sm font-semibold text-primary">もう一度読み込む</button>
         </div>
       ) : posts.length === 0 ? (
-        <div className="flex min-h-72 flex-col items-center justify-center px-6 text-center">
+        <div className="feed-post flex min-h-64 flex-col items-center justify-center text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-raised text-accent"><Sparkles className="h-7 w-7" /></div>
           <h3 className="mt-4 text-lg font-semibold text-primary">最初の投稿をしよう</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">練習記録や、音楽についてのつぶやきがここに表示されます。</p>
@@ -485,31 +486,8 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
       )}
 
       {noteComposerOpen && (
-        <div
-          className="fixed inset-0 z-[70] flex bg-canvas sm:items-center sm:justify-center sm:bg-black/80 sm:p-4"
-          role="presentation"
-          onClick={closeNoteComposer}
-        >
-          <section
-            className="flex h-[100dvh] w-full flex-col bg-canvas sm:h-auto sm:max-w-lg sm:rounded-xl sm:border sm:border-divider sm:bg-surface"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="timeline-note-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="flex items-center justify-between gap-4 border-b border-divider px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:pt-4">
-              <h3 id="timeline-note-title" className="text-[length:var(--size-title)] font-bold text-primary">つぶやく</h3>
-              <button
-                type="button"
-                onClick={closeNoteComposer}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary hover:bg-white/5 hover:text-primary"
-                aria-label="閉じる"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </header>
-
-            <form onSubmit={(event) => void submitNote(event)} className="flex min-h-0 flex-1 flex-col p-4 sm:flex-none">
+        <PracticeSheet title="つぶやく" view="timeline-note-compose" close={closeNoteComposer}>
+            <form onSubmit={(event) => void submitNote(event)} className="flex flex-col">
               <label className="flex min-h-0 flex-1 flex-col">
                 <span className="sr-only">つぶやきの内容</span>
                 <textarea
@@ -518,7 +496,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                   maxLength={500}
                   autoFocus
                   placeholder="今日の練習や音楽のことを書こう"
-                  className="min-h-0 flex-1 sm:min-h-56 resize-none bg-transparent text-base leading-relaxed text-primary outline-none placeholder:text-muted sm:flex-none"
+                  className="min-h-48 flex-1 resize-none rounded-xl bg-raised p-3 text-base leading-relaxed text-primary outline-none placeholder:text-muted sm:flex-none"
                 />
               </label>
 
@@ -529,43 +507,19 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                 <button
                   type="submit"
                   disabled={!noteDraft.trim() || noteSubmitting}
-                  className="flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-canvas hover:brightness-110 disabled:bg-raised disabled:text-muted"
+                  className="action-pill compact"
                 >
                   {noteSubmitting ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
                   投稿する
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </PracticeSheet>
       )}
 
       {songSearchOpen && (
-        <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/80 sm:items-center sm:p-4"
-          role="presentation"
-          onClick={closeSongSearch}
-        >
-          <section
-            className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-xl border border-divider bg-surface sm:max-w-lg sm:rounded-xl"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="timeline-song-search-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="flex items-center justify-between gap-4 border-b border-divider px-4 py-4">
-              <h3 id="timeline-song-search-title" className="text-[length:var(--size-title)] font-bold text-primary">好きな曲を練習記録</h3>
-              <button
-                type="button"
-                onClick={closeSongSearch}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary hover:bg-white/5 hover:text-primary"
-                aria-label="閉じる"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </header>
-
-            <form onSubmit={(event) => void submitSongSearch(event)} className="border-b border-divider p-4">
+        <PracticeSheet title="好きな曲を練習記録" view="timeline-song-search" close={closeSongSearch}>
+            <form onSubmit={(event) => void submitSongSearch(event)} className="mb-4">
               <label className="grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_2.75rem] items-center gap-3 rounded-lg border border-divider bg-raised px-3 focus-within:border-accent">
                 <Search className="h-5 w-5 text-muted" />
                 <span className="sr-only">曲名またはアーティスト名</span>
@@ -598,15 +552,15 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-divider">
+                <div className="card listcard">
                   {songSearchResults.map((track) => (
                     <button
                       key={track.trackId}
                       type="button"
                       onClick={() => chooseSearchedSong(track)}
-                      className="grid w-full grid-cols-[3rem_minmax(0,1fr)_1.5rem] items-center gap-3 px-4 py-3 text-left hover:bg-white/5"
+                      className="row skill"
                     >
-                      <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-raised text-muted">
+                      <div className="album">
                         <SongArtwork
                           title={track.trackName}
                           artist={track.artistName}
@@ -614,7 +568,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                           className="h-full w-full object-cover"
                         />
                       </div>
-                      <div className="min-w-0">
+                      <div className="copy">
                         <p className="truncate text-base font-semibold text-primary">{track.trackName}</p>
                         <p className="mt-1 truncate text-sm font-bold text-secondary">{track.artistName}</p>
                         {track.collectionName && (
@@ -627,8 +581,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
                 </div>
               )}
             </div>
-          </section>
-        </div>
+        </PracticeSheet>
       )}
 
       {createMenuOpen && (

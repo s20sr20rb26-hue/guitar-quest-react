@@ -13,7 +13,7 @@
 body {font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 .app-shell {isolation:isolate}
 .app-surface {transition:transform .32s var(--ease),border-radius .32s var(--ease)}
-.app-surface.logging, .app-shell:has(.studio-dialog[open]) .app-surface {
+body:has(.form-overlay,.studio-dialog[open]) .app-surface {
   transform:scale(.965);border-radius:20px;overflow:clip;
   transform-origin:50% var(--sheet-origin,50dvh);
 }
@@ -73,7 +73,6 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio button:not(.g-node):active {transform:scale(.965);opacity:.82}
 .studio .album {display:grid;place-items:center}
 .studio .album img {height:100%;width:100%;object-fit:cover}
-.studio .leds i:not(.lit,.current) {background:#ffffff21}
 .studio .stat strong {max-width:100%}
 .studio .stat:last-child strong {overflow-wrap:anywhere;white-space:normal}
 .studio .week .stat:last-child strong {font-size:1.25rem}
@@ -85,8 +84,6 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .skill[aria-pressed=true] .badge {color:var(--bg);background:white}
 .studio .skill .copy>.between {align-items:baseline}
 .studio .sheet h2 {overflow-wrap:anywhere}
-.studio .task .copy {min-width:0}
-.studio .task small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .studio .filters .chip {white-space:nowrap}
 .studio .chip {overflow-wrap:anywhere}
 .studio-dialog {padding:0;border:none;width:100%;max-width:520px;max-height:none;margin:auto auto 0;background:transparent;overflow:visible}
@@ -121,13 +118,15 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
   box-shadow:var(--glass);
 }
 .studio .card+.card {margin-top:14px}
+.studio .hero-block h1 {text-wrap:balance}
+.studio .score strong {white-space:nowrap}
 .studio .card.listcard {padding-block:3px}
 .studio .listcard>* {position:relative}
 .studio .listcard>*+*:before {
   content:"";position:absolute;left:var(--indent,0px);right:0;top:0;
   border-top:1px solid var(--line);pointer-events:none
 }
-.studio .listcard>.music,.studio .listcard>.skill:has(>.album) {--indent:calc(var(--art-size) + var(--item-gap))}
+.studio .listcard>.music,.studio .listcard>.skill:has(>.album):not(.track) {--indent:calc(var(--art-size) + var(--item-gap))}
 .studio .listcard>.skill:has(>.badge) {--indent:calc(var(--badge-size) + var(--item-gap))}
 .studio .listcard>.skill:has(>input:first-child) {--indent:calc(21px + var(--item-gap))}
 .studio .tabs,.studio .library-search {margin-top:7px;margin-bottom:18px}
@@ -161,15 +160,12 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .difficulty i {height:10px;border-radius:1.5px}
 .studio .count {color:var(--muted);font-weight:500;font-size:.8125rem;white-space:nowrap}
 .studio .count b {font-size:1.0625rem;color:white;vertical-align:baseline}
-.studio .leds {display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:12px 0 17px}
+.studio .leds {display:flex;gap:5px;margin:12px 0 14px}
 .studio .leds i {height:7px;border-radius:4px;background:white}
 .studio .recorded .leds i {transition:background-color .52s ease .12s}
 .studio .leds .current {background:var(--action);animation:led-pulse 1.8s ease-in-out infinite}
 @keyframes led-pulse {50%{opacity:.55}}
-.studio .task {border-top:1px solid var(--line);padding-top:16px;display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:10px}
 .studio .badge {width:var(--badge-size);height:var(--badge-size);display:grid;place-items:center;flex:none;color:var(--ink,white);border-radius:12px;background:#ffffff0c}
-.studio .task .badge {border-radius:50%}
-.studio .task small {font-size:.75rem}
 .studio .action-pill, .studio .secondary {width:100%;min-height:50px;border-radius:99px;gap:8px;font-weight:700;padding:11px 15px;background:white;color:var(--bg)}
 .studio .secondary {color:white;background:var(--sub);margin-top:10px;font-weight:550}
 .studio .action-pill.compact,.studio .secondary.compact {width:auto;margin-top:0;min-height:44px;padding:10px 15px;white-space:nowrap;font-size:.875rem}
@@ -269,6 +265,9 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .sheet .album.hero {width:24%;max-width:82px;border-radius:11px}
 .studio .sheet>.action-pill,.studio .growth>.action-pill,.studio .growth section>.action-pill {margin-top:18px}
 .studio .sheet .chips button {flex:auto}
+.studio .quick-record .chip {font-size:14px}
+.studio .meter button {scroll-margin-block:50px 112px}
+.studio .challenge-actions .compact {scroll-margin-bottom:106px}
 .studio .sheet .listcard input[type=checkbox] {width:21px;height:21px;accent-color:white;flex:none}
 .studio .sheet .skill strong {font-size:.9375rem}
 .studio .sheet-top+.section {margin-top:0}
@@ -277,10 +276,7 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio button:disabled {opacity:.48;cursor:default}
 @media (max-width:389px) {
   :root {--edge:15px;--pad:15px}
-  .studio .task {gap:8px}
   .studio .action-pill.compact {padding-inline:12px}
-  .studio .task .badge {width:34px;height:34px}
-  .studio .task strong {font-size:.875rem}
   .studio .stat strong {font-size:1.3125rem}
   .studio .stat .center {gap:4px}
   .studio .filters {gap:4px}
@@ -297,8 +293,6 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 }
 @media (max-width:349px) {
   :root {--edge:12px;--pad:13px}
-  .studio .task .badge {width:32px;height:32px}
-  .studio .task .action-pill {padding-inline:10px;font-size:.8125rem}
   .studio .filters .chip {font-size:.6875rem;padding-inline:6px}
   .studio {--item-gap:9px;--art-size:48px}
   .studio .tree-link .mini {width:25%}
@@ -307,7 +301,6 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
   .studio .feature .album {width:24%}
   .studio .stat strong {font-size:1.2rem}
   .studio .tabs button {font-size:.875rem}
-  .studio .task small {font-size:.6875rem}
 }
 @media (max-height:805px) {
   .studio .cover {max-width:171px;margin-bottom:11px}
@@ -323,4 +316,128 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce) {
   .studio *, .studio *::before, .studio *::after, .studio *::backdrop {transition:none!important;animation:none!important}
+}
+
+/* One ambient layer stays mounted while changing views. */
+.app-surface .studio-ambient {opacity:.34}
+.quest-page .app-surface:has(.tabs button:first-child[aria-selected=true]) .studio-ambient {opacity:.55}
+.sub-page .app-header {border-bottom:1px solid var(--line);margin-bottom:18px}
+.sub-page .library-search {padding-top:0;border-top:none;margin-top:0}
+.bottom-nav button[aria-current]:after {background:var(--action)}
+.studio .scroll-pills {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.studio .scroll-pills .chip {flex:none;white-space:nowrap}
+.studio .quest-top {margin:0 0 14px}
+.mode-switch {display:flex;border-radius:100px;padding:3px;background:var(--sub);box-shadow:inset 0 0 0 1px var(--line)}
+.mode-switch button {height:28px;padding:0 16px;font-size:13px;font-weight:600;border-radius:100px;color:var(--muted)}
+.mode-switch button[aria-pressed=true] {color:var(--canvas);background:white}
+.studio .live-switch {display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.studio .live-switch:has(.track-nav)>.chip {max-width:53%;flex-shrink:0}
+.studio .live-switch+.hero-block .cover {width:44%;max-width:clamp(108px,calc(100dvh - 692px),186px)}
+.studio .quest-top:has(+.live-switch) {margin-bottom:8px}
+.studio .quest-top+.hero-block .cover {max-width:clamp(114px,calc(100dvh - 650px),212px)}
+.studio .live-switch>.chip {white-space:nowrap;max-width:100%;min-height:32px;padding:6px 11px;gap:5px}
+.studio .track-nav {min-width:0;position:relative}
+.studio .live-switch>.chip {font-size:12px;padding-inline:8px;gap:3px}
+.studio .track-nav button.chip {min-width:34px;padding-inline:7px;font-size:12px}
+.studio .track-nav button {position:relative;min-width:40px;min-height:32px;padding:6px 10px}
+.studio .track-nav .priority:after {content:"";width:5px;height:5px;position:absolute;top:4px;right:5px;border-radius:50%;background:var(--action)}
+.studio .quest-empty p {text-align:center;color:var(--soft);margin:12px 0 22px}
+.studio .challenge {padding-block:16px}
+.studio .challenge .count {gap:8px}
+.studio .challenge>small {display:block;margin-top:2px;font-size:12px}
+.studio .leds.dense {gap:3px}
+.studio .leds i {flex:1;transition:background-color .5s ease .12s}
+.studio .leds i:not(.lit,.current) {background:#ffffff1a}
+.studio .long-progress {height:5px;border-radius:99px;background:#ffffff1a;margin:14px 0}
+.long-progress i {display:block;position:relative;border-radius:inherit;height:100%;background:white;transition:width .55s var(--ease)}
+.long-progress .running:after {content:"";position:absolute;right:-4px;top:-2px;background:var(--action);width:9px;height:9px;border-radius:50%}
+.studio .challenge-actions {border-top:1px solid var(--line);padding-top:11px;margin-bottom:6px}
+.studio .goal-row {gap:7px;min-height:44px;font-size:14px;flex:1;text-align:left}
+.studio .goal-row .copy {overflow:hidden}
+.studio .challenge-actions .compact {flex:none;font-size:13px;margin:0}
+.studio .challenge .meters {margin:0 0 -5px}
+.studio .goal-row strong {flex:none}
+.studio .goal-row svg {margin-left:auto;color:var(--muted)}
+.studio .goal-row small {font-size:12px}
+.studio .meters {margin:4px 0 12px}
+.studio .meter {display:grid;grid-template-columns:5.3rem minmax(0,1fr) auto;align-items:center;gap:10px;font-size:13px}
+.studio .meter-name {display:flex;align-items:center;gap:6px;font-weight:600}
+.studio :is(.meter-name,.goal-row) .rec,.studio .live-item .rec,.suggestion {width:6px;height:6px;border-radius:50%;flex:none}
+.studio .meter-value {min-width:29px;text-align:right;font-weight:650}
+.studio .meter-value small {margin-left:2px;font-size:11px}
+.meter .blocks {display:flex;position:relative;align-items:center}
+.meter .blocks :is(button,span) {display:grid;align-items:center;flex:1;padding:0 2px;height:33px}
+.meter .blocks span {height:29px}
+.meter .blocks :is(button,span)>i {background:#ffffff1c;display:block;height:8px;border-radius:2px;transition:background .2s}
+.meter .blocks .filled {background:white}
+.meter .blocks .ghost {position:absolute;transform:translateX(-50%);height:16px;width:2px;border-radius:2px;background:#ffffff69;pointer-events:none}
+.meter.weak .blocks .filled,.suggestion {background:var(--next)}
+.meter.weak .meter-name,.meter.weak .meter-value,.meter.weak .delta {color:var(--next)}
+.studio .comparison .meters {margin:12px 0 0}
+.comparison .delta {white-space:nowrap;font-size:12px}
+.comparison .delta b {display:inline-block;width:18px;text-align:right}
+.studio .field {border:1px solid var(--line);border-radius:14px;background:var(--sub);padding:10px 12px;width:100%;min-width:0;max-width:100%;height:46px;color:white;font-size:16px;display:block}
+.studio input[type=date] {appearance:none;min-width:0;text-align:left;display:block;max-width:100%;font-size:14px;padding-inline:8px}
+.studio input[type=date]::-webkit-date-and-time-value {text-align:left}
+.studio .date-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.studio .date-pair label {min-width:0;display:grid;gap:5px;color:var(--soft);font-size:13px}
+.studio .goal-days {min-height:36px;padding-inline:9px;border-radius:12px;background:var(--sub)}
+.studio .target-choices,.weekday-pills {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.studio .target-choices .chip,.studio .weekday-pills .chip {padding-inline:2px;gap:4px}
+.studio .weekday-pills {grid-template-columns:repeat(7,minmax(0,1fr));place-items:center;gap:4px}
+.studio .weekday-pills .chip {border-radius:50%;width:min(100%,40px);min-height:0;aspect-ratio:1;padding:0}
+.studio .quick-record .meters {margin:12px 0 0}
+.studio .record-more section {margin-block:14px}
+.studio .record-more summary {color:var(--soft);font-size:14px}
+.studio-log .sheet .card+.card {margin-top:12px}
+.studio-log .sheet .song {padding-block:12px;--art-size:44px}
+.studio .live-item .rec {display:inline-block;margin-right:6px;vertical-align:middle}
+.live-item .copy small {font-size:12px}
+.studio .live-header {border-bottom:1px solid var(--line);margin:14px 0;padding-bottom:12px}
+.studio .create-live {margin:0}
+.live-summary .row .copy strong {font-size:21px;margin:3px 0}
+.live-summary .score-gauge {width:68px;height:68px}
+.live-summary .score strong {font-size:18px}
+.live-summary .stats {margin:16px -6px;padding-top:16px;border-top:1px solid var(--line)}
+.live-summary .stat strong {font-size:19px}
+.studio .track {--art-size:44px;--item-gap:9px;--indent:78px}
+.studio .track .copy strong {font-size:14px}
+.studio .track.priority {--tone:var(--action)}
+.studio .track.developing {--tone:var(--next)}
+.studio .mini-readiness {display:grid;gap:2px;text-align:right;flex:none;color:var(--tone,white)}
+.studio .mini-readiness span {display:grid;align-items:center;gap:4px;grid-template-columns:20px 48px;font-size:10px;color:var(--muted);line-height:1.15}
+.mini-readiness i {height:3px;border-radius:8px;background:#ffffff1a}
+.mini-readiness i i {display:block;background:var(--tone,white)}
+.studio.records .card.record-stat {margin:0}
+.studio.records .record-stat {min-height:82px;padding:14px 16px}
+.studio.records .record-stat[aria-expanded=true] {background:var(--sub)}
+.records .report .stats {margin-inline:-9px}
+.studio.records .report .stat strong {font-size:clamp(13px,3.7vw,18px);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.studio.records .record-stat div:last-child {white-space:nowrap}
+.studio.records .record-stat div:last-child span:last-child {color:var(--soft)}
+.studio .report .stat {container-type:inline-size}
+@container (max-width:110px) {
+  .studio.records .report .stat strong {font-size:min(14px,14cqw)}
+}
+.studio .bar,.studio .goal {transition:height .65s var(--ease),bottom .65s var(--ease)}
+.studio .filters {flex-wrap:nowrap;justify-content:start;overflow-x:auto;scrollbar-width:none}
+.studio .filters .chip {flex-shrink:0}
+.timeline-main {max-width:520px;padding-inline:var(--edge)}
+.timeline .feed-tabs {border:0;padding:0 2px 12px}
+.timeline .feed-tabs [aria-current] {border:none;font-size:16px;padding:0}
+.timeline .feed-post {padding:var(--pad);border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--glass);background:var(--card)}
+.timeline .feed-post+.feed-post {margin-top:14px}
+.timeline .practice-details {flex-wrap:nowrap;overflow:hidden;white-space:nowrap}
+.timeline .practice-tag {background:none;padding:0}
+.timeline .practice-tag+.practice-tag:before {content:"· ";color:var(--muted)}
+@media (max-width:389px) {
+  .studio .meter {grid-template-columns:76px minmax(0,1fr) auto;gap:6px}
+  .studio .live-item {gap:8px;--badge-size:32px}
+  .studio .live-item .copy small {font-size:11px}
+  .studio .live-item .score-gauge {height:44px;width:44px}
+  .studio .challenge {padding-block:13px}
+  .studio .target-choices .chip {font-size:12px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-ambient {transition:none}
 }

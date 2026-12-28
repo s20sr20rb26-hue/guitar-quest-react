@@ -28,9 +28,11 @@ export function PracticeSheet({
   title,
   children,
   close,
+  view = 'quest-sheet',
 }: {
   title: string;
   children: ReactNode;
+  view?: 'quest-sheet' | 'timeline-song-search' | 'timeline-note-compose';
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -38,7 +40,7 @@ export function PracticeSheet({
   dismiss.current = close;
   useLayoutEffect(() => {
     const el = dialog.current!;
-    if (getAppHistoryState().guitarQuestView !== 'quest-sheet') pushAppHistoryView('quest-sheet');
+    if (getAppHistoryState().guitarQuestView !== view) pushAppHistoryView(view);
     const back = () => dismiss.current();
     window.addEventListener('popstate', back);
     document.documentElement.style.setProperty('--sheet-origin', window.scrollY + window.innerHeight / 2 + 'px');
@@ -47,12 +49,12 @@ export function PracticeSheet({
       window.removeEventListener('popstate', back);
       el.close();
     };
-  }, []);
+  }, [view]);
   useLayoutEffect(() => {
     dialog.current?.querySelector('.sheet')?.scrollTo(0, 0);
   }, [title]);
   function cancel() {
-    if (!returnFromAppHistoryView('quest-sheet')) close();
+    if (!returnFromAppHistoryView(view)) close();
   }
   return (
     <dialog

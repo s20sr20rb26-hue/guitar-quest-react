@@ -1,5 +1,7 @@
-import { CalendarDays, Clock3, Guitar, MessageSquare, Minus, Plus, Star, Target } from 'lucide-react';
+import { CalendarDays, Clock3, Guitar, Minus, Plus, Star, Target } from 'lucide-react';
 import { useState } from 'react';
+import { MeterControls } from './Challenge';
+import type { ChallengePlan, SongMeters } from '@/lib/challenge';
 import { SheetHeader } from './PracticeSheet';
 import { SongArtwork } from '@/components/SongArtwork';
 import type { PracticeTarget } from '@/lib/quest';
@@ -7,10 +9,12 @@ import { stages, type Growth, type PracticeDetails } from '@/lib/growth';
 
 interface LogSessionModalProps {
   song: PracticeTarget;
+  initialMeters: SongMeters;
+  plan?: ChallengePlan;
   onClose: () => void;
   growth: Growth | null;
   onSave: (durationMin: number, memo: string, rating: number, focus: string, practiceDate: string,
-    details:PracticeDetails, changes:Record<string,number>, id:string) => Promise<void>;
+    details:PracticeDetails, changes:Record<string,number>, id:string, meters?: SongMeters) => Promise<void>;
 }
 
 const FOCUS_OPTIONS = ['通し練習', '苦手部分', 'リフ', 'コード', 'ソロ', 'テンポ'];
@@ -30,12 +34,13 @@ function localDateValue(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionModalProps) {
+export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, plan }: LogSessionModalProps) {
   const today = localDateValue(new Date());
   const isLivePractice = Boolean(song.livePlanId);
   const quickDurations = isLivePractice ? [30, 60, 90, 120] : [15, 30, 45, 60];
   const focusOptions = isLivePractice ? LIVE_FOCUS_OPTIONS : FOCUS_OPTIONS;
   const {edit}=song;
+  const [meters, setMeters] = useState(initialMeters);
   const [id]=useState(()=>edit?.id??crypto.randomUUID());
   const [duration, setDuration] = useState(edit?.durationMin??(isLivePractice ? 60 : 30));
   const [memo, setMemo] = useState(edit?.memo??'');
@@ -64,7 +69,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
     setBusy(true);
     setError('');
     try {
-      await onSave(duration,memo.trim(),rating,focus,practiceDate,{section,part,codes,shared},diff,id);
+      await onSave(duration,memo.trim(),rating,focus,practiceDate,{section,part,codes,shared},diff,id,isLivePractice ? undefined : meters);
     } catch {
       setError('保存できませんでした。接続を確認して再試行してください。');
     } finally { setBusy(false); }
@@ -80,10 +85,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if(!edit && !review && skills.length) {
-            setReview(true);
-            event.currentTarget.scrollTop=0;
-          } else void save();
+          if (event.currentTarget.checkValidity()) void save();
         }}
         className="sheet relative"
       >
@@ -123,38 +125,31 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
             <p className="text-secondary text-sm">安定：別の日にも原速で再現できた</p>
             <button type="button" className="secondary" onClick={()=>setReview(false)}>記録に戻る</button>
           </div> : <>
-          <section>
-            <div className="mb-3 row text-base font-bold">
-              <Clock3 className="h-4 w-4 text-accent" />
-              練習時間
-            </div>
-            <div className="card center">
-              <button type="button" onClick={() => adjustDuration(-5)} className="circle tool" aria-label="5分減らす">
-                <Minus className="h-5 w-5" />
-              </button>
-              <div className="min-w-[112px] text-center">
-                <span className="text-[length:min(3rem,48px)] font-bold tabular-nums text-primary">{duration}</span>
-                <span className="ml-1 text-sm font-bold text-muted">分</span>
+          <section className="card quick-record">
+            <div className="between">
+              <strong className="row"><Clock3 size={16} />練習時間</strong>
+              <div className="row">
+                <button type="button" onClick={() => adjustDuration(-5)} className="circle tool" aria-label="5分減らす"><Minus size={16} /></button>
+                <strong className="min-w-12 text-center">{duration}m</strong>
+                <button type="button" onClick={() => adjustDuration(5)} className="circle tool" aria-label="5分増やす"><Plus size={16} /></button>
               </div>
-              <button type="button" onClick={() => adjustDuration(5)} className="circle tool" aria-label="5分増やす">
-                <Plus className="h-5 w-5" />
-              </button>
             </div>
             <div className="mt-3 grid grid-cols-4 gap-1">
-              {quickDurations.map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  onClick={() => setDuration(minutes)}
-                  className="chip"
-                  aria-pressed={duration === minutes}
-                >
-                  {minutes}分
-                </button>
-              ))}
+              {quickDurations.map(minutes => <button key={minutes} type="button" onClick={() => setDuration(minutes)}
+                className="chip" aria-pressed={duration === minutes}>{minutes}m</button>)}
             </div>
+            {!isLivePractice && <MeterControls meters={meters} plan={plan} onChange={setMeters} />}
+            <input type="text" maxLength={1000} value={memo} onChange={event => setMemo(event.target.value)}
+              placeholder="気づいたこと（任意）" aria-label="メモ" className="field mt-2" />
           </section>
-
+          {!edit && skills.length > 0 && <button type="button" className="secondary" onClick={e => {
+            if (e.currentTarget.form?.reportValidity()) {
+              setReview(true);
+              e.currentTarget.form.scrollTop=0;
+            }
+          }}>スキルを評価する（任意）</button>}
+          <details className="record-more" open={Boolean(edit)}>
+            <summary className="cursor-pointer mb-3">練習日・手応え・練習内容</summary>
           <section className="grid gap-4 sm:grid-cols-2">
             <label className="min-w-0">
               <span className="mb-2 row text-base font-bold">
@@ -222,20 +217,7 @@ export function LogSessionModal({ song, onClose, onSave, growth }: LogSessionMod
                 onClick={()=>setCodes(codes.includes(k.code)?codes.filter(c=>c!==k.code):[...codes,k.code])}>{k.name}</button>
             )}</div>}
           </details>}
-          <label className="block">
-            <span className="mb-2 row text-base font-bold">
-              <MessageSquare className="h-4 w-4 text-accent" />
-              メモ
-            </span>
-            <textarea
-              maxLength={1000}
-              value={memo}
-              onChange={(event) => setMemo(event.target.value)}
-              placeholder="できたこと、次に直したいこと"
-              rows={3}
-              className="w-full resize-none rounded-lg border border-divider bg-raised px-3 py-3 text-base text-primary outline-none placeholder:text-muted focus:border-accent"
-            />
-          </label>
+          </details>
           {edit ? <p className="text-sm text-secondary">{shared?'タイムラインの投稿も更新されます':'非公開'}</p> :
             <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-white" checked={shared} onChange={e=>setShared(e.target.checked)}/>練習記録をタイムラインに共有</label>}
           </>}

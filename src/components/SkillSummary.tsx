@@ -59,7 +59,7 @@ function Radar({ growth, register }: { growth: Growth; register: () => void }) {
       <svg
         className="radar"
         role="img"
-        aria-label={axes.map((a, i) => a + ' ' + levels[i] + '/8').join('、')}
+        aria-label={axes.map((a, i) => a + ' Lv.' + levels[i]).join('、')}
         viewBox="0 0 332 264"
       >
         <defs>
@@ -94,7 +94,7 @@ function Radar({ growth, register }: { growth: Growth; register: () => void }) {
                 {name}
               </text>
               <text className="level" x={tx} y={b + 13} textAnchor="middle">
-                {i === 5 ? levels[i] + '/8' : 'Lv.' + levels[i]}
+                {'Lv.' + levels[i]}
               </text>
             </g>
           );

@@ -1,6 +1,7 @@
+import { SheetHeader } from './PracticeSheet';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Award, Share2, X } from 'lucide-react';
+import { Award, Share2 } from 'lucide-react';
 import { createTimelineNote, type TimelinePost } from '@/lib/social';
 import { supabase } from '@/lib/supabase';
 import { Avatar } from './Avatar';
@@ -44,14 +45,12 @@ export function ShareGrowth({
     }
   };
   return (
-    <div className="growth g-overlay" role="dialog" aria-modal="true" aria-label="成長記録">
-      <section className="g-sheet">
+    <div className="studio form-overlay fixed inset-0 z-[90] flex items-end justify-center bg-black/60" role="dialog" aria-modal="true" aria-label="成長記録">
+      <section className="sheet">
+        <SheetHeader title="成長記録" close={onClose} disabled={status === '送信中'} />
         <UnlockCard lines={lines} />
         <div className="mt-4 flex flex-wrap justify-between gap-2">
-          <button className="g-control" disabled={status === '送信中'} onClick={onClose}>
-            閉じる
-          </button>
-          <button className="g-control primary" disabled={status === '送信中'} onClick={share}>
+          <button className="action-pill" disabled={status === '送信中'} onClick={share}>
             <Share2 size={18} />
             タイムラインに共有
           </button>
@@ -91,23 +90,21 @@ export function PublicGrowth({ post }: { post: TimelinePost }) {
       </button>
       {open &&
         createPortal(
-          <div className="growth g-overlay" role="dialog" aria-modal="true" aria-label="プロフィール">
-            <section className="g-sheet">
-              <div className="flex items-center gap-3">
+          <div className="studio form-overlay fixed inset-0 z-[90] flex items-end justify-center bg-black/60" role="dialog" aria-modal="true" aria-label="プロフィール">
+            <section className="sheet">
+              <SheetHeader title="プロフィール" close={() => setOpen(false)} />
+              <div className="card row">
                 <Avatar username={post.username} url={post.avatarUrl} />
-                <h3 className="mr-auto min-w-0 truncate">{post.username}</h3>
-                <button aria-label="閉じる" className="app-action" onClick={() => setOpen(false)}>
-                  <X />
-                </button>
+                <h3 className="copy truncate">{post.username}</h3>
               </div>
               {message && <p className="my-3 text-secondary">{message}</p>}
-              <dl>
+              <dl className="card listcard">
                 {Object.entries(items)
                   .filter(([, v]) => typeof v === 'string')
                   .map(([key, v]) => (
-                    <div className="mt-3" key={key}>
+                    <div className="row skill" key={key}>
                       <dt className="text-sm text-muted">{key}</dt>
-                      <dd>{v}</dd>
+                      <dd className="copy">{v}</dd>
                     </div>
                   ))}
               </dl>
