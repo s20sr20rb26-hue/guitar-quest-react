@@ -1,3 +1,6 @@
+import { estimate } from '@/lib/ability';
+import type { QuestState } from '@/lib/quest';
+import { catalog } from '@/lib/growth';
 import { useRef, useState, type PointerEvent } from 'react';
 import {
   BadgeCheck,
@@ -28,13 +31,14 @@ function metrics(points: Map<number, Point>) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
 }
 
-export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; onFind: (id: string) => void; initial?:string;asList?:boolean }) {
+export function SkillTree({ growth, state, onFind,initial,asList }: { state:QuestState; growth: Growth; onFind: (id: string) => void; initial?:string;asList?:boolean }) {
   const { skills, stats, ratings, links } = growth;
   const edges = growth.edges.filter((e) => e.is_active).sort((a, b) => b.weight - a.weight);
-  const practiced = (code: string) => Boolean(stats[code]?.experienced_songs || stats[code]?.practice_minutes);
+  const {inferred,seen} = estimate(growth,state,catalog(growth,state.songCorrections));
+  const practiced = (code:string)=>seen.has(code);
   const recent = skills
     .filter((k) => practiced(k.code))
-    .sort((a, b) => (stats[b.code].last_practiced_at ?? '').localeCompare(stats[a.code].last_practiced_at ?? ''));
+    .sort((a, b) => (stats[b.code]?.last_practiced_at ?? '').localeCompare(stats[a.code]?.last_practiced_at ?? ''));
   const [id, setId] = useState(
     () => initial ?? recent.find((k) => !stats[k.code]?.confirmed_level)?.code ?? recent[0]?.code ?? 'SK002',
   );
@@ -67,13 +71,17 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
     return { x: (col - ((top ? topCount : nodes.length - topCount) - 1) / 2) * 144, y: top ? -109 : 109 };
   });
   const contributing = ratings.filter((r) => r.code === id && r.stage > 0);
+  const experience=inferred.get(current.code);
+  const level=Math.max(stat?.skill_level ?? 0,experience?.level ?? 0);
+  const experiencedCount=new Set([...contributing.map(r=>r.song_id),...(experience?.songs ?? [])]).size;
+  const stableCount=new Set([...contributing.filter(r=>r.stage===4).map(r=>r.song_id),...(experience?.stable ?? [])]).size;
   const technical = current.category === '演奏技術';
   const metricsForSkill: Metric[] = [
     ['累計XP', (stat?.total_xp ?? 0).toLocaleString('ja-JP'), undefined, stat?.total_xp >= 10000],
-    ['経験曲', <>{stat?.experienced_songs ?? 0}<span>曲</span></>],
+    ['経験曲', <>{experiencedCount}<span>曲</span></>],
   ];
   if (current.category !== 'スタイル') {
-    metricsForSkill.push(['安定', <>{stat?.mastered_songs ?? 0}<span>曲</span></>]);
+    metricsForSkill.push(['安定', <>{stableCount}<span>曲</span></>]);
   }
   metricsForSkill.push(['重点練習', <>{Math.floor(stat?.practice_minutes ?? 0)}<span>分</span></>]);
   function status(k: Skill) {
@@ -81,6 +89,8 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
     if (k.category === 'スタイル' && s?.experienced_songs) return { ...states[1], text: '経験あり', color: 'var(--soft)' };
     if (k.category === '演奏技術' ? s?.confirmed_level : s?.mastered_songs >= growth.config.stable_count)
       return states[0];
+    if (inferred.get(k.code)?.stable.size) return {...states[0],text:'安定（推定）'};
+    if (inferred.has(k.code)) return {...states[1],text:'経験あり',color:'var(--soft)'};
     if (practiced(k.code)) return states[1];
     const parents = edges.filter((e) => e.dst === k.code && e.relation === 'prerequisite');
     if (parents.some((e) => !stats[e.src]?.mastered_songs)) return states[4];
@@ -274,7 +284,7 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
       {technical && (
         <div className="my-4">
           <div className="flex justify-between text-sm">
-            <span>推定 Lv.{stat?.skill_level ?? 0}</span>
+            <span>推定 Lv.{level}</span>
             <span>確認済み Lv.{stat?.confirmed_level ?? 0}</span>
           </div>
           <div className="my-2 flex gap-1">
@@ -286,7 +296,7 @@ export function SkillTree({ growth, onFind,initial,asList }: { growth: Growth; o
                   background:
                     i < stat?.confirmed_level
                       ? 'var(--accent)'
-                      : i < stat?.skill_level
+                      : i < level
                         ? 'var(--action)'
                         : 'var(--raised)',
                 }}

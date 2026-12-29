@@ -1,6 +1,6 @@
 import { defaultPlan, dateKey, type ChallengePlan, type QuestMode, type SongMeters } from './challenge';
 import { dayNumber } from './practiceWeek';
-import type { Song } from '@/types';
+import type { Song, ExperiencedSongEntry, SongCorrection } from '@/types';
 import { DEFAULT_SKILL_LEVELS as GENERATED_SKILL_LEVELS, parseSkillNames } from '@/data/skills';
 
 export interface SkillProgress {
@@ -61,6 +61,9 @@ export interface LivePlan {
 
 export interface QuestState {
   questQueue?: number[];
+  experiencedSongs?: ExperiencedSongEntry[];
+  songCorrections?: Record<string,SongCorrection>;
+  editedMeters?: Record<string,{meters:SongMeters; at:string}>;
   experiencedSongNos?: number[];
   lastTaskSeen?: string;
   recentQuests?: number[];
@@ -176,6 +179,7 @@ export function claimLegacy(userId:string, accept:boolean) {
   }
   const old=loadState();
   const merged={...old,
+    experiencedSongs:saved.experiencedSongs, songCorrections:saved.songCorrections, editedMeters:saved.editedMeters,
     questQueue:saved.questQueue,experiencedSongNos:saved.experiencedSongNos,lastTaskSeen:saved.lastTaskSeen,
     completedSongNos:[...new Set([...old.completedSongNos,...saved.completedSongNos])],
     sessions:[...saved.sessions,...old.sessions.filter(s=>!saved.sessions.some(t=>t.id===s.id))],
@@ -210,6 +214,9 @@ export function loadState(userId?: string): QuestState {
         ...selection(parsed),
         recentQuests: parsed.recentQuests ?? [],
         questQueue: parsed.questQueue ?? [],
+        experiencedSongs: parsed.experiencedSongs,
+        songCorrections: parsed.songCorrections,
+        editedMeters: parsed.editedMeters,
         experiencedSongNos: parsed.experiencedSongNos ?? [],
         lastTaskSeen: parsed.lastTaskSeen,
         completedSongNos: parsed.completedSongNos ?? [],
@@ -287,6 +294,7 @@ export function recommendNextSongs(
     : state.currentGoal
       ? [state.currentGoal]
       : [];
+  songs = songs.filter(song=>song.isEtude);
   const categorySongs = selectedCategories.length > 0
     ? songs.filter((song) => selectedCategories.includes(song.推奨ルート))
     : songs;

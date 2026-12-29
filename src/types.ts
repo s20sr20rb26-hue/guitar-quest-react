@@ -1,4 +1,47 @@
-export interface Song {
+import type { RootId, SkillAxis } from '../supabase/functions/_shared/genres';
+export type { RootId, SkillAxis };
+export type PlayPart = 'backing' | 'lead' | 'both';
+export type MetaSource = 'curated' | 'lastfm' | 'llm' | 'manual';
+export interface SongRecord {
+  id: string;
+  title: string;
+  artist: string;
+  artworkUrl?: string;
+  isEtude: boolean;
+  difficulty: number;
+  partDifficulty?: {
+    backing?: number;
+    lead?: number;
+  };
+  axisRequirements: Partial<Record<SkillAxis, number>>;
+  skillIds: string[];
+  etudeSuitability: number;
+  standardScore: number;
+  tuning?: string;
+  category: string;
+  roots: RootId[];
+  rawTags?: string[];
+  rootsSource: MetaSource;
+  analysisSource: 'curated' | 'llm' | 'manual';
+  aiEstimated?: boolean;
+  updatedAt: string;
+  analysisState: 'ready' | 'pending' | 'partial' | 'unanalysed';
+}
+export interface ExperiencedSongEntry {
+  songId: string;
+  part: PlayPart;
+  addedAt: string;
+}
+
+export interface SongCorrection {
+  difficulty?: number;
+  roots?: RootId[];
+  part?: PlayPart;
+  updatedAt: string;
+}
+export type Song = SongFields & SongRecord;
+
+export interface SongFields {
   No: number;
   曲名: string;
   アーティスト: string;
@@ -7,7 +50,7 @@ export interface Song {
   エチュード適性: number;
   ジャンル定番度: number;
   推奨ルート: string;
-  ルーツ: string;
+  ルーツ: string[];
   主スキル: string;
   必須スキル: string;
   習得スキル: string;

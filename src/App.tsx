@@ -1,3 +1,6 @@
+import { LibraryContext, libraryAccess, type LibraryActions } from '@/lib/songLibrary';
+import { experienceEntries } from '@/lib/ability';
+import type { RootId } from '@/types';
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react';
 import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Share2, Users, Volume2 } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
@@ -62,6 +65,7 @@ function App() {
   const [startAnalysis, setStartAnalysis] = useState(false);
   const [friendsPage, setFriendsPage] = useState<FFPage | null>(null);
   const [tab, setTab] = useState<AppTab>('quest');
+  const [sourceRoot, setSourceRoot] = useState<{id:RootId; key:number}>();
   const [startEtudes, setStartEtudes] = useState(false);
   const [liveStart, setLiveStart] = useState<string>();
   const [panel,setPanel]=useState<'week'|'notice'|null>(null);
@@ -77,18 +81,19 @@ function App() {
   const uid=authSession?.user.id;
   const { graph, failed: ffFailed, refresh: refreshFriends } = useFriends(uid);
   const {growth,failed,reload,mutate}=useGrowth(uid);
-  const SONGS=useMemo(()=>growth?catalog(growth):INITIAL_SONGS,[growth]);
+  const SONGS=useMemo(()=>growth?catalog(growth,local.songCorrections):INITIAL_SONGS,[growth,local.songCorrections]);
+  const access=useMemo(()=>libraryAccess(SONGS,reload),[SONGS,reload]);
   const state=useMemo(()=>{
-    if(!growth) return {...local, songMetersBySongId:latestMeters(local.songMetersBySongId,local.sessions)};
+    if(!growth) return {...local, songMetersBySongId:latestMeters(local.songMetersBySongId,local.sessions,local.editedMeters,SONGS)};
     const cloud=growth.history.map(toSession);
     const ids=new Set(cloud.map(s=>s.id));
     const sessions = [...cloud,...local.sessions.filter(s=>!ids.has(s.id))];
-    return {...local, sessions, songMetersBySongId: latestMeters(local.songMetersBySongId,sessions),
+    return {...local, sessions, songMetersBySongId: latestMeters(local.songMetersBySongId,sessions,local.editedMeters,SONGS),
       // Previous manual points stay in local storage. Never convert them to XP.
       skillLevels:Object.fromEntries(growth.skills.map(k=>[k.name,
         k.category==='演奏技術'?growth.stats[k.code]?.skill_level??0:
           Number(growth.ratings.some(r=>r.code===k.code && r.stage>=(k.category==='スタイル'?1:3)))]))};
-  },[growth,local]);
+  },[growth,local,SONGS]);
   const [authLoading, setAuthLoading] = useState(true);
   const [authNotice, setAuthNotice] = useState('');
   const [passwordRecovery, setPasswordRecovery] = useState(false);
@@ -107,6 +112,7 @@ function App() {
     if(uid) setState(loadState(uid));
     setLegacy(Boolean(uid && legacyAvailable(uid)));
     setLogTarget(null);
+    setSourceRoot(undefined);
     setStartEtudes(false);
     setLiveStart(undefined);
     setStartAnalysis(false);
@@ -399,6 +405,8 @@ function App() {
   }, []);
 
   const addExternalSong = useCallback((title: string, artist: string, url: string, artworkUrl?: string, album?: string) => {
+    if (title.trim() && artist.trim()) void access.register(title,artist)
+      .catch(()=>setSaveNotice('ライブに追加しました。曲の分析はライブラリから再試行できます'));
     setState((prev) => {
       if (!prev.activeLivePlanId) return prev;
       const externalSong: ExternalSong = {
@@ -419,7 +427,7 @@ function App() {
         ),
       };
     });
-  }, []);
+  }, [access]);
 
   const removeExternalSong = useCallback((id: string) => {
     setState((prev) => {
@@ -558,10 +566,29 @@ function App() {
   const openTab=(next:AppTab)=>{
     setTab(next);
     setStartAnalysis(false);
+    setSourceRoot(undefined);
     setStartEtudes(false);
     setLiveStart(undefined);
     setSaveNotice('');
     window.scrollTo(0,0);
+  };
+  const tools:LibraryActions={
+    ...access,
+    explore(id) {
+      returnFromAppHistoryView('quest-sheet');
+      openTab('quest');
+      setStartEtudes(true);
+      setSourceRoot({id,key:Date.now()});
+    },
+    correct(song,correction,meters) {
+      setState(prev=>({
+        ...prev,
+        experiencedSongs: experienceEntries(prev).map(e=>e.songId===song.id && correction.part ?
+          {...e,part:correction.part} : e),
+        songCorrections:{...prev.songCorrections,[song.id]:correction},
+        editedMeters:meters?{...prev.editedMeters,[song.id]:{meters,at:correction.updatedAt}}:prev.editedMeters,
+      }));
+    },
   };
   const studio=tab==='quest'||tab==='courses';
   const logId = selectedLog && songId(selectedLog);
@@ -594,6 +621,7 @@ function App() {
     (tab === 'live' && liveDetailOpen);
 
   return (
+    <LibraryContext.Provider value={tools}>
     <div className={'app-shell min-h-screen bg-canvas text-primary studio-screen' + (tab === 'quest' ? ' quest-page' : ' sub-page')}
       style={{ '--shade': songShade(state.activeSongId) } as React.CSSProperties}>
       <div className={'relative app-surface'+(selectedLog?' logging':'')}>
@@ -683,7 +711,8 @@ function App() {
 
           {studio && (
             <QuestHub
-              key={tab}
+              key={tab+(sourceRoot?.key ?? '')}
+              startRoot={sourceRoot?.id}
               recording={Boolean(selectedLog)}
               library={tab==='courses'}
               today={today}
@@ -693,7 +722,8 @@ function App() {
                 const list=prev.questQueue??[];
                 return {...prev,questQueue:list.includes(no)?list.filter(n=>n!==no):[...list,no]};
               })}
-              onExperience={ids=>setState(prev=>({...prev,experiencedSongNos:ids}))}
+              onExperience={entries=>setState(prev=>({...prev,experiencedSongs:entries,
+                experiencedSongNos:entries.map(e=>Number(e.songId))}))}
               growth={growth}
               manage={async(action,payload)=>{await mutate('gq_manage',{action,payload});}}
               songs={SONGS}
@@ -838,6 +868,7 @@ function App() {
       {friendsPage && owner === uid && <Suspense fallback={null}><FriendsSheet initial={friendsPage} graph={graph} refresh={refreshFriends}
         failed={ffFailed} close={() => { setFriendsPage(null); sessionStorage.removeItem(inviteKey); }} /></Suspense>}
     </div>
+    </LibraryContext.Provider>
   );
 }
 

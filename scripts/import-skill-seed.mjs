@@ -141,7 +141,8 @@ const sql = [
       s.エチュード適性,
       s.ジャンル定番度,
       s.推奨ルート,
-      s.ルーツ,
+      // The initial seed runs before the text[] migration.
+      s.ルーツ.join('|'),
     ]),
   ),
   'do $$ begin if exists (select 1 from (values\n' +

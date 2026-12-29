@@ -1,6 +1,6 @@
 # Guitar Quest スキル統合
 
-## 導入状態
+## 初回統合時の記録
 
 ベースは guitar-quest-react の 3104fb8。GitHub Pages と本番DBには未反映。Gig Quest のコードや既存の共有テーブル定義は変更しない。初回照合は公開版ソースの data/songs.csv から生成した曲と Guitar_Quest_Skills.xlsx の全8シートが対象。本番DBに別の手動マスターがないか、実行前にプロジェクト管理者が確認する。
 
@@ -12,7 +12,7 @@
 ## 導入手順
 
 1. 対象は既存の profiles と practice_posts がある Guitar Quest の Supabase。対象プロジェクト、バックアップと復元手順を確認し、まず検証用DBで実行する。gq_ から始まる同名オブジェクトが既にあれば新規導入を止める。
-2. SQL Editorから Guitar_Quest_install.sql 全体を一度だけ実行する。既存SNS用マイグレーションを再実行しない。これは下記2本のSQLを1トランザクションにまとめたもの。CLIで適用する場合は2本のみを時刻順に適用し、SQL Editorと二重適用しない。
+2. 新規導入用の Guitar_Quest_install.sql にはスキル統合、初期マスター、ルーツ複数登録、記録ライブラリの4本を1トランザクションで収録する。既存のスキル統合済みDBには[記録ライブラリ](library.md)の未適用の差分だけを適用し、初期マスターは再投入しない。CLIとSQL Editorで二重適用しない。
 3. 結果が songs 99、skills 79、edges 81、song_skills 327 であることを確認する。管理者登録は自動では行わない。管理者本人の Authentication ユーザーUUIDを確認し、次のSQLの文字列をそのUUIDに置換して管理者が実行する。公開名やメールアドレスを使わない。
 
 ```sql
@@ -27,6 +27,7 @@ values ('管理者本人のUUID'::uuid) on conflict do nothing;
 
 - supabase/migrations/20261226050100_gq_growth.sql: 新規テーブル、RLS、本人用集計ビュー、書き込み・管理用関数。gq_user_song_skills は各ユーザー・曲・技術の最新評価だけを返す。gq_user_skills は集計値を計算する。
 - supabase/migrations/20261226050200_gq_seed.sql: 初期マスター。既存No.と自動採番の開始位置100を分離。配点と手動XPを上書きしない。新曲は管理画面で登録する。
+- `supabase/migrations/20261230010000_gq_song_roots.sql` でルーツを複数登録できるようにする。既存曲の更新は管理者に限り、保存元のルーツが変わっていれば再読み込みを促す。検証用DBでは適用後に `supabase/tests/song_roots.sql` で読み書きと権限を確認する。
 - src/App.tsx、lib/quest.ts、lib/useGrowth.ts、lib/growth.ts: ユーザー分離、データ取得、推薦と集計表示。旧達成状況と手動値を新しい技術Lv.やXPに変換しない。
 - src/components/LogSessionModal.tsx、HistoryTab.tsx、StatsBar.tsx: 任意入力、習得確認、編集・削除、技術の一覧。時間は重点選択の数で等分し、小数第6位まで切り捨て。技術の確認だけでは時間は加えない。
 - QuestHub.tsx、QuestTab.tsx、SkillTree.tsx、GrowthAdmin.tsx、src/index.css: 3サブタブ、推薦、ツリー、管理画面。演奏技術だけにLv.を付与。原速以上の最高難度と、安定した曲のうち上から指定曲数目の難度を別表示。復習は習得曲および7日以上前に取り組んだ技術を優先。ライブ曲はNo.または一意に一致する曲名とアーティストを使用。
@@ -41,6 +42,7 @@ Node 24を使用。Excel再読込には別の作業ディレクトリにある @
 npm run data:check
 npm run data:build
 node scripts/import-skill-seed.mjs /path/to/Guitar_Quest_Skills.xlsx /path/to/artifact-tool-workspace
+node --test scripts/roots.test.mjs scripts/library.test.mjs scripts/challenge.test.mjs
 node scripts/test-growth-db.mjs /path/to/pglite-workspace
 npm run typecheck
 npm run lint

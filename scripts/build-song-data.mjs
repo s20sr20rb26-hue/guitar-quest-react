@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { parseRoots } from '../src/lib/roots.ts';
 
 const root = process.cwd();
 const csvPath = path.join(root, 'data', 'songs.csv');
@@ -161,7 +162,9 @@ const songs = records.map(({ rowNo, values }) => {
   if (seenNos.has(no)) errors.push(`CSV ${rowNo}行目: No ${no}が重複しています。`);
   seenNos.add(no);
 
-  for (const field of ['曲名', 'アーティスト', 'カテゴリ', 'ルーツ', '主スキル']) {
+  const roots = parseRoots(values.ルーツ);
+  if (!roots.length) errors.push(`CSV ${rowNo}行目: ルーツを1つ以上指定してください。`);
+  for (const field of ['曲名', 'アーティスト', 'カテゴリ', '主スキル']) {
     if (!values[field]) errors.push(`CSV ${rowNo}行目: ${field}が空欄です。`);
   }
 
@@ -193,7 +196,7 @@ const songs = records.map(({ rowNo, values }) => {
     Lv: difficulty,
     主スキル: values.主スキル,
     推奨ルート: values.カテゴリ,
-    ルーツ: values.ルーツ,
+    ルーツ: roots,
     一言説明: '',
     練習ポイント: '',
     壁: '',
@@ -216,10 +219,10 @@ if (errors.length) {
   console.log(`songs.csv: ${songs.length}曲、エラーなし（警告 ${warnings.length}件）`);
 } else {
   const generated = [
-    "import type { Song } from '@/types';",
+    "import type { SongFields } from '@/types';",
     '',
     '// data/songs.csvから自動生成。直接編集しないでください。',
-    `export const GENERATED_SONGS: Song[] = ${JSON.stringify(songs, null, 2)};`,
+    `export const GENERATED_SONGS: SongFields[] = ${JSON.stringify(songs, null, 2)};`,
     '',
   ].join('\n');
   await fs.writeFile(outputPath, generated, 'utf8');

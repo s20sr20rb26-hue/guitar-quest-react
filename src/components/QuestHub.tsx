@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { Music, Plus, Settings2, X } from 'lucide-react';
 import { recommendations, type Mode, type Skill, type Growth } from '@/lib/growth';
 import { returnFromAppHistoryView } from '@/lib/appHistory';
-import type { Song } from '@/types';
+import type { Song, RootId } from '@/types';
+import { rootLabel } from '../../supabase/functions/_shared/genres';
+import { pastLive } from '@/lib/challenge';
+import { experienceEntries, meterTotal } from '@/lib/ability';
 import { Conditions, QuestTab, type QuestTabProps } from './QuestTab';
 import { CoursesTab } from './CoursesTab';
-import { Difficulty, Heading, QueueButton, SongDetail, SongInfo, SongList, type SongActions } from './SongCard';
+import { Album, Difficulty, Heading, QueueButton, SongDetail, SongInfo, SongList, type SongActions } from './SongCard';
 import { Experience, SkillPreview, SkillSummary } from './SkillSummary';
 import { SkillTree } from './SkillTree';
 import { PracticeSheet } from './PracticeSheet';
@@ -29,6 +32,8 @@ function Etudes({
   songs,
   actions,
   focus,
+  root,
+  today,
   clear,
   analysis,
   library,
@@ -37,15 +42,28 @@ function Etudes({
   songs: Song[];
   actions: SongActions;
   focus?: Skill;
+  root?: RootId;
+  today:number;
   clear: () => void;
   analysis: () => void;
   library: () => void;
 }) {
   const [mode, setMode] = useState<Mode>('ステップアップ');
   const [limit, setLimit] = useState(8);
-  const options = recommendations(growth, actions.state, songs, mode, focus?.code);
+  const [includeMine, setIncludeMine] = useState(false);
+  const mine = new Set([
+    ...experienceEntries(actions.state).map(e=>Number(e.songId)),
+    ...actions.state.sessions.map(s=>s.songNo),
+    ...actions.state.completedSongNos,
+  ]);
+  const personal = root || focus ? songs.filter(s=>{
+    const meters=actions.state.songMetersBySongId[s.id];
+    return !s.isEtude && (mine.has(s.No) || (meters && meterTotal(meters)>0)) &&
+      (!root || s.roots.includes(root)) && (!focus || s.skillIds.includes(focus.code));
+  }) : [];
+  const options = recommendations(growth, actions.state, songs, mode, focus?.code,false,false,root);
   const pick = options[0];
-  const live = actions.state.livePlans.some((p) => !p.archivedAt && (p.songNos.length || p.externalSongs.length));
+  const live = actions.state.livePlans.some((p) => !pastLive(p,today) && (p.songNos.length || p.externalSongs.length));
   const select = (m: Mode) => {
     setMode(m);
     setLimit(8);
@@ -64,30 +82,39 @@ function Etudes({
           </button>
         )}
       </div>
-      {focus && (
-        <button className="chip mb-4" onClick={clear}>
-          {focus.name}
-          <X size={15} />
-        </button>
+      {(focus || root) && (
+        <div className="chips mb-4">
+          <button className="chip" onClick={()=>{setIncludeMine(false);clear();}}>
+            {root ? rootLabel(root) : focus?.name}
+            <X size={15} />
+          </button>
+          {personal.length>0 && <button className="chip" aria-pressed={includeMine} onClick={()=>setIncludeMine(!includeMine)}>
+            自分の記録曲も表示
+          </button>}
+        </div>
       )}
       {pick ? (
         <div className="feature card" style={{ '--pick-shade': songShade(String(pick.song.No)) } as React.CSSProperties}>
-          <div className="between feature-header">
-            <Difficulty level={pick.song.Lv} />
-            <div className="row rating">
-              <small>おすすめ度</small>
-              <Ring value={pick.score} label="おすすめ度" />
-            </div>
-          </div>
           <button className="song" onClick={() => actions.onDetail(pick.song)}>
-            <SongInfo song={pick.song} hero />
+            <Album song={pick.song} hero />
+            <div className="copy">
+              <strong>{pick.song.title}</strong>
+              <small>{pick.song.artist}</small>
+              <Difficulty level={pick.song.difficulty}/>
+            </div>
+            <span className="pick-ring">
+              <Ring value={pick.score} label="おすすめ度" />
+              <small>おすすめ度</small>
+            </span>
           </button>
+          <p className="pick-tags">{[pick.song.category,pick.song.主スキル.split('・')[0]].filter(Boolean).join(' · ')}</p>
+          <p className="pick-reason">{pick.reason}</p>
           <QueueButton song={pick.song} actions={actions} full />
         </div>
       ) : (
         <p className="card empty">この条件に合う曲はまだありません</p>
       )}
-      <SkillPreview growth={growth} open={analysis}/>
+      <SkillPreview growth={growth} state={actions.state} open={analysis}/>
       {options.length > 1 ? (
         <>
           <Heading title="ほかのおすすめ" action={{ label: '全曲を見る', icon: Music, onClick: library }} />
@@ -101,15 +128,21 @@ function Etudes({
           もっと見る
         </button>
       )}
+      {includeMine && personal.length>0 && <>
+        <Heading title="自分の記録曲" />
+        <SongList songs={personal} actions={actions} />
+      </>}
     </>
   );
 }
 
-export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysis: boolean; manage: Manage }) {
+export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysis: boolean; startRoot?:RootId; manage: Manage }) {
   const { state, growth, songs, library, manage, onTab, onQueue } = props;
   const [view, setView] = useState(props.startEtudes ? 1 : 0);
   const [panel, setPanel] = useState<Panel | null>(props.startAnalysis ? 'analysis' : null);
-  const [detail, setDetail] = useState<Song>();
+  const [detailNo, setDetail] = useState<number>();
+  const detail=songs.find(s=>s.No===detailNo);
+  const [root,setRoot]=useState(props.startRoot);
   const [skill, setSkill] = useState<Skill>();
   const [focus, setFocus] = useState<Skill>();
   const [admin, setAdmin] = useState(false);
@@ -138,7 +171,7 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
     onQueue: view === 1 && !library ? no => { props.onEtude(no); changeView(0); } : onQueue,
     etudes: view === 1 && !library,
     onDetail: (s) => {
-      setDetail(s);
+      setDetail(s.No);
       setPanel('song');
     },
   };
@@ -210,7 +243,9 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
                   songs={songs}
                   actions={actions}
                   focus={focus}
-                  clear={() => setFocus(undefined)}
+                  today={props.today}
+                  root={root}
+                  clear={() => {setFocus(undefined);setRoot(undefined);}}
                   analysis={() => setPanel('analysis')}
                   library={openLibrary}
                 />
@@ -270,10 +305,12 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
           {(panel === 'tree' || panel === 'list' || panel === 'skill') && growth && growth.skills.length > 0 && (
             <div className="growth">
               <SkillTree
+                state={state}
                 growth={growth}
                 initial={panel === 'skill' ? skill?.code : undefined}
                 asList={panel === 'list'}
                 onFind={(code) => {
+                  setRoot(undefined);
                   setFocus(growth.skills.find((k) => k.code === code));
                   close();
                   changeView(1);

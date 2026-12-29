@@ -1,3 +1,4 @@
+import { SongMetadata } from './SongMetadata';
 import { CalendarDays, ExternalLink, Music } from 'lucide-react';
 import { planMinutes, compactTime, pastLive, setlist, type Track } from '@/lib/challenge';
 import type { QuestState } from '@/lib/quest';
@@ -60,6 +61,7 @@ export function LiveSongDetail({ track, state, pick, change, log, remove, linked
         <div className="copy"><strong>{track.target.songName}</strong><small>{track.target.artist}</small></div>
       </>}
     </div>
+    {track.song && <SongMetadata song={track.song} state={state} />}
     <div className="card">
       <div className="between"><h2>練度</h2><strong>{track.pct}%</strong></div>
       <MeterControls meters={track.meters} plan={state.challengePlansBySongId[track.id]} />

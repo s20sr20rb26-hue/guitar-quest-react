@@ -72,9 +72,14 @@ export function songId(target: Pick<PracticeTarget, 'songNo' | 'songName' | 'art
 }
 // Build each song's current value from the most recent dated assessment. Older
 // installations may only have a local song snapshot and no per-session meters.
-export function latestMeters(saved: QuestState['songMetersBySongId'], sessions: PracticeSession[]) {
+export function latestMeters(saved: QuestState['songMetersBySongId'], sessions: PracticeSession[],
+  edits?:QuestState['editedMeters'], songs:Song[] = []) {
   const result = { ...saved };
   const times = new Map<string, number>();
+  for(const [id,item] of Object.entries(edits ?? {})) {
+    result[id]=item.meters;
+    times.set(id,Date.parse(item.at));
+  }
   for (const session of sessions) {
     if (!session.meters) continue;
     const id = songId({ ...session, artist: session.artist ?? '' });
@@ -82,6 +87,12 @@ export function latestMeters(saved: QuestState['songMetersBySongId'], sessions: 
     if (!id || time <= (times.get(id) ?? -Infinity)) continue;
     times.set(id, time);
     result[id] = session.meters;
+  }
+  for(const song of songs) {
+    const external = songId({songNo:0,songName:song.曲名,artist:song.アーティスト})!;
+    if (result[external] && (!result[song.id] || (times.get(external) ?? 0) > (times.get(song.id) ?? 0))) {
+      result[song.id]=result[external];
+    }
   }
   return result;
 }

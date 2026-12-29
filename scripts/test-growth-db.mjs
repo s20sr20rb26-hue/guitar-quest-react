@@ -20,7 +20,10 @@ const log = (entry, stages = {}, edit = false) =>
 const rm = (id) => q('select public.gq_remove($1)', [id]);
 const folder = 'supabase/migrations/';
 async function setup() {
-  await exec(`create schema auth; create role authenticated; create role anon;
+  await exec(`create schema auth; create role authenticated; create role anon; create role service_role;
+    create schema storage;
+    create table storage.objects(bucket_id text, name text);
+    create function storage.foldername(text) returns text[] language sql as $$ select string_to_array($1,'/') $$;
     create table auth.users(id uuid primary key,raw_user_meta_data jsonb,email text);
     create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub',true)::uuid $$;
     grant usage on schema auth to authenticated,anon;`);
@@ -30,6 +33,8 @@ async function setup() {
       .replace('create extension if not exists pgcrypto;', '')
       .replace('alter publication supabase_realtime add table public.practice_posts;', ''),
   );
+  const timeline=await fs.readFile(folder+'20260828052000_create_timeline_interactions.sql','utf8');
+  await exec(timeline.replace(/alter publication supabase_realtime add table public\.post_\w+;/g,'null;'));
   await exec(`insert into auth.users(id,email) values ('${userA}','a@test'),('${userB}','b@test'),('${admin}','admin@test');
      insert into public.practice_posts(user_id,song_name,duration_min,practiced_at) values('${userA}','existing',20,now());`);
   if (process.env.GQ_INSTALL_SQL) {
@@ -60,7 +65,7 @@ async function test() {
   const recommend = (g, mode, extra = {}) =>
     recommendations(g, { ...state, sessions: g.history.map(toSession), ...extra }, catalog(g), mode);
   const initial = recommend(data, 'ステップアップ');
-  assert(initial.length && initial.every((x) => x.song.Lv === 1 && x.score <= 100));
+  assert(initial.length && initial.every((x) => x.song.Lv <= 3 && x.song.isEtude && x.score <= 100));
   const completedSongNos = [initial[0].song.No];
   assert(!recommend(data, 'ステップアップ', { completedSongNos }).find((x) => x.song.No === completedSongNos[0]));
   assert.equal(recommend(data, '復習', { completedSongNos })[0].song.No, completedSongNos[0]);
@@ -106,13 +111,15 @@ async function test() {
   assert.equal((await snap()).ratings.length, 0);
   assert.equal((await snap()).history.length, 0);
   assert.deepEqual((await snap()).showcase, {});
-  assert.deepEqual((await q('select items from public.gq_showcase'))[0].items, { 習得楽曲数: '2曲' });
+  if (process.env.GQ_INSTALL_SQL) {
+    assert.deepEqual((await q('select items from public.gq_showcase'))[0].items, { 習得楽曲数: '2曲' });
+  } else assert.equal((await q('select items from public.gq_showcase')).length,0);
   assert.equal((await q('delete from public.gq_showcase returning user_id')).length, 0);
   await assert.rejects(
     q('insert into public.gq_showcase values ($1,$2)', [userB, JSON.stringify({ secret: 'hidden' })]),
   );
   await assert.rejects(log({ ...b, durationMin: 4 }, {}, true));
-  assert.equal((await q('select * from public.practice_posts')).length, 2);
+  assert.equal((await q('select * from public.practice_posts')).length, process.env.GQ_INSTALL_SQL ? 2 : 0);
   await rm(b.id);
   await login(userA);
   await q("update public.gq_showcase set items='{}' where user_id=auth.uid()");
@@ -144,7 +151,7 @@ async function test() {
     title: 'Test',
     artist: 'Artist',
     genre: 'J-POP',
-    roots: 'Rock',
+    roots: ['funk','rnb_soul'],
     difficulty: 2,
     aptitude: 3,
     standard_score: 4,
@@ -178,7 +185,12 @@ try {
   } else if (process.argv.includes('--fixture')) {
     await login(admin);
     console.log(JSON.stringify(await snap()));
-  } else await test();
+  } else {
+    await test();
+    await exec('reset role;');
+    await exec(await fs.readFile('supabase/tests/song_roots.sql','utf8'));
+    await exec(await fs.readFile('supabase/tests/library.sql','utf8'));
+  }
 } catch (e) {
   console.error(e.message, e.detail, e.where, e.position, e.stack?.slice(-430));
   process.exitCode = 1;

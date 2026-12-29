@@ -1,3 +1,4 @@
+import { RegisterTrack } from './SongMetadata';
 import { useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, ArrowLeft, CalendarDays, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { Song } from '@/types';
@@ -79,7 +80,10 @@ function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan
         {source === 'iTunes' && <button disabled={!q.trim() || busy}>{busy ? '検索中' : '検索'}</button>}
       </form>
       {source === '曲ライブラリ' ? <div className="card listcard">
-        {!matches.length && <p className="empty">該当なし</p>}
+        {!matches.length && q.trim() && <RegisterTrack query={q} key={q} added={id=>{
+          props.onUpdateLivePlan({songNos:[...new Set([...plan.songNos,id])]}); setQ('');
+          setStatus('セットリストに追加しました');
+        }}/>}
         {matches.map(s => {
           const added = tracks.some(t => t.id === String(s.No));
           return <button className="music w-full" key={s.No} disabled={added}
@@ -104,6 +108,7 @@ function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan
         })}
       </div>}
     </>}
+    {source!=='曲ライブラリ' && <p className="muted text-xs mt-2">曲名とアーティスト名がある曲は共有ライブラリで分析します。</p>}
     {status && <p role="status" className="muted mt-2">{status}</p>}
   </>;
 }

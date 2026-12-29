@@ -81,6 +81,10 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .g-node {font-size:.8125rem;border-radius:12px;border-color:var(--line);box-shadow:var(--glass)}
 .studio .g-node[aria-pressed=true] {border-color:var(--soft)}
 .studio .g-options button[aria-pressed=true] {background:#ffffff20}
+.studio .g-admin-tabs {display:grid;grid-template-columns:repeat(5,auto)}
+.studio .g-admin-tabs button {padding-inline:3px;font-size:clamp(12px,3.4vw,14px);border-radius:14px;transition:transform .16s}
+.studio .g-admin-tabs button[aria-pressed=true] {background:white;color:var(--bg)}
+.studio .g-admin {grid-template-columns:minmax(0,1fr)}
 .studio .skill[aria-pressed=true] .badge {color:var(--bg);background:white}
 .studio .skill .copy>.between {align-items:baseline}
 .studio .sheet h2 {overflow-wrap:anywhere}
@@ -219,6 +223,8 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .chips {display:flex;gap:6px;flex-wrap:wrap}
 .studio .chip {background:var(--sub);border-radius:24px;padding:9px 14px;min-height:40px;font-size:.8125rem;font-weight:550;color:var(--soft)}
 .studio .chip[aria-pressed=true] {background:white;color:var(--bg);font-weight:650}
+.studio .root-choices .chip {padding:7px 12px;min-height:38px;font-size:.75rem;font-weight:600;gap:2px;transition:transform .16s}
+.studio .root-choices .chip[aria-pressed=true] {padding-inline:4px 6px}
 .studio .filters {gap:5px;justify-content:space-between;margin:0 0 17px}
 .studio .filters .chip {flex:auto;padding:7px 8px;min-height:36px;font-size:.75rem}
 .studio .song {width:100%;text-align:left;gap:var(--item-gap)}
@@ -496,3 +502,30 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 @container (max-width:218px) {
   .studio .feature .song .tags {font-size:min(11px,5.1cqw)}
 }
+
+.studio .feature .song {gap:12px}
+.studio .feature .song .copy :is(strong,small),.studio :is(.pick-tags,.pick-reason) {
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.studio .feature .song .copy .difficulty-label {margin-top:7px}
+.studio .feature .pick-ring {display:grid;gap:4px;justify-items:center;flex:none}
+.studio .pick-ring small {font-size:10px;color:var(--muted)}
+.studio .pick-tags {margin-top:13px;color:var(--soft);font-size:13px}
+.studio .pick-reason {margin-top:5px;color:#b5b5be;font-size:clamp(11px,3.2vw,13px);line-height:1.55}
+.studio .song-metadata {font-size:13px}
+.studio .song-metadata>.between>.row {flex-wrap:wrap;gap:6px}
+.studio .song-metadata .link {flex:none;min-height:34px;font-size:13px}
+.studio .song-metadata select {width:auto}
+.studio .ai-pill {padding:4px 8px;border-radius:20px;color:var(--soft);background:#ffffff0d;font-size:11px}
+.studio .root-links {line-height:2.5;overflow-wrap:anywhere}
+.studio .root-links .muted {margin-right:10px}
+.studio .root-links button {font-weight:600;min-height:36px}
+.studio .root-links button:focus-visible,.studio .root-links button:hover {text-decoration:underline}
+.studio .new-track,.studio .register-track {width:100%;padding:15px;overflow-wrap:anywhere;font-size:14px}
+.studio .new-track .field {width:100%;min-height:44px;background:var(--sub);border-radius:13px;padding:10px;font-size:16px}
+.studio .experience-item+.experience-item {position:relative}
+.studio .experience-item+.experience-item::before {content:'';position:absolute;inset:0 0 auto calc(var(--art,50px) + var(--item-gap));border-top:1px solid var(--line)}
+.studio .experience-item input {accent-color:white}
+.studio .experience-item .part-picker {margin-bottom:12px}
+.studio .part-picker .chip {padding-inline:9px;font-size:12px;transition:transform .16s}
+.studio .song-metadata .root-choices .chip {flex:0 auto}

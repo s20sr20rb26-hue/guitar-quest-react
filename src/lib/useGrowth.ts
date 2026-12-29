@@ -6,8 +6,9 @@ export function useGrowth(uid?: string) {
   const [loaded, setLoaded] = useState<{ id: string; data: Growth } | null>(null);
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
+  const activeUser = useRef(uid);
   const reload = useCallback(async () => {
-    if (!uid) return null;
+    if (!uid || activeUser.current !== uid) return null;
     const request = ++generation.current;
     try {
       const { data, error } = await withTimeout(supabase.rpc('gq_snapshot'));
@@ -22,14 +23,16 @@ export function useGrowth(uid?: string) {
     }
   }, [uid]);
   useEffect(() => {
+    activeUser.current = uid;
     setLoaded(null);
     setFailed(false);
     void reload();
     const invalidate = () => {
+      activeUser.current = undefined;
       generation.current++;
     };
     return invalidate;
-  }, [reload]);
+  }, [reload, uid]);
   const mutate = useCallback(
     async (name: string, args: Record<string, unknown>) => {
       const { error } = await withTimeout(supabase.rpc(name, args));

@@ -1,5 +1,9 @@
-import type { Song } from '@/types';
+import { estimate, meterTotal } from './ability.ts';
+import { rootLabel, type RootId } from '../../supabase/functions/_shared/genres.ts';
+import type { Song, SongRecord, SongCorrection } from '@/types';
 import type { QuestState, PracticeSession } from './quest';
+import { correctedSong, songRecord } from './ability.ts';
+import { parseRoots } from './roots.ts';
 
 export const stages = ['未確認', '経験', '低速', '原速', '安定'];
 export const relations = { prerequisite: '前提', development: '発展', branch: '派生', related: '関連', pair: '対' };
@@ -28,7 +32,18 @@ type Row = {
   aptitude: number;
   standard_score: number;
   genre: string;
-  roots: string;
+  roots: string | string[];
+  is_etude?: boolean;
+  suitability_pct?: number;
+  standard_pct?: number;
+  raw_tags?: string[];
+  roots_source?: SongRecord['rootsSource'];
+  analysis_source?: SongRecord['analysisSource'];
+  analysis_state?: SongRecord['analysisState'];
+  axis_requirements?: SongRecord['axisRequirements'];
+  part_difficulty?: SongRecord['partDifficulty'];
+  tuning?: string;
+  updated_at?: string;
 };
 type Stats = {
   skill_level: number;
@@ -108,7 +123,7 @@ export function toSession(p: PracticeRow): PracticeSession {
   };
 }
 
-export function catalog(data: Growth): Song[] {
+export function catalog(data: Growth, edits?: Record<string,SongCorrection>): Song[] {
   const names = new Map(data.skills.map((k) => [k.code, k.name]));
   return data.songs.map((s) => {
     const tags = (role: Role) =>
@@ -117,7 +132,8 @@ export function catalog(data: Growth): Song[] {
         .map((l) => names.get(l.code))
         .filter(Boolean)
         .join('・');
-    return {
+    const skills = data.links.filter(l=>l.song_id===s.song_id).flatMap(l=>data.skills.filter(k=>k.code===l.code));
+    return correctedSong(songRecord({
       No: s.song_id,
       曲名: s.title,
       アーティスト: s.artist,
@@ -126,7 +142,7 @@ export function catalog(data: Growth): Song[] {
       エチュード適性: s.aptitude,
       ジャンル定番度: s.standard_score,
       推奨ルート: s.genre,
-      ルーツ: s.roots,
+      ルーツ: parseRoots(s.roots),
       主スキル: tags('主'),
       必須スキル: tags('必須'),
       習得スキル: tags('習得'),
@@ -135,7 +151,16 @@ export function catalog(data: Growth): Song[] {
       一言説明: '',
       練習ポイント: '',
       参考動画URL: '',
-    };
+    }, skills, {
+      isEtude:s.is_etude ?? s.song_id<=99,
+      etudeSuitability:s.suitability_pct ?? s.aptitude*20,
+      standardScore:s.standard_pct ?? s.standard_score*20,
+      rawTags:s.raw_tags, tuning:s.tuning, partDifficulty:s.part_difficulty,
+      ...(s.axis_requirements && Object.keys(s.axis_requirements).length ? {axisRequirements:s.axis_requirements}:{}),
+      rootsSource:s.roots_source ?? 'curated', analysisSource:s.analysis_source ?? 'curated',
+      aiEstimated:s.analysis_source==='llm', analysisState:s.analysis_state ?? 'ready',
+      ...(s.updated_at ? {updatedAt:s.updated_at}:{}),
+    }), edits?.[s.song_id]);
   });
 }
 
@@ -147,6 +172,16 @@ export function resolveSong(songs: Song[], title: string, artist: string) {
 
 export const modes = ['ステップアップ', '弱点克服', '得意技強化', '新技術開拓', '復習', 'ライブ対策'] as const;
 export type Mode = (typeof modes)[number];
+export const RECOMMENDATION_WEIGHTS = [25,25,20,15,10,5] as const;
+export function recommendationWeights(weights: number[]) {
+  return weights.length===6 && weights.every(v=>v>=0) && weights.reduce((a,b)=>a+b,0)===100
+    ? [...weights] : [...RECOMMENDATION_WEIGHTS] as number[];
+}
+const meterNames = {remember:'覚えてる', fingers:'指が動く', listen:'聴けてる'};
+const concise = (s:string, fallback:string, max=10) =>
+  [...s].reduce((sum,ch)=>sum+(ch.charCodeAt(0)>127 ? 1 : .6),0)<=max ? s : fallback;
+const timestamp = (s?:string|null)=>s ? Date.parse(s) || 0 : 0;
+
 export function recommendations(
   data: Growth,
   state: QuestState,
@@ -155,133 +190,102 @@ export function recommendations(
   focus?: string,
   manual = false,
   includeLearned = false,
+  root?: RootId,
 ) {
-  const { stats, links, config } = data;
+  // An individual detail or filtered list must still use the full evidence base.
+  const all = songs.length===data.songs.length ? songs : catalog(data, state.songCorrections);
+  const ability = estimate(data,state,all);
+  const {estimatedOverallLevel:level, beginner, strength, seen, weak, evidence, byId} = ability;
   const completed = new Set(state.completedSongNos);
-  const rehearsed = new Set(state.sessions.map((p) => p.songNo));
-  const genres = new Set([
-    ...state.favoriteRoutes,
-    ...songs.filter((s) => rehearsed.has(s.No)).map((s) => s.推奨ルート),
-  ]);
-  const live = new Set(
-    state.livePlans
-      .filter((p) => !p.archivedAt && (!p.date || p.date >= new Date().toLocaleDateString('sv-SE')))
-      .flatMap((p) => [...p.songNos, ...p.externalSongs.map((s) => resolveSong(songs, s.title, s.artist))]),
-  );
-  const liveSkills = new Set(links.filter((l) => live.has(l.song_id)).map((l) => l.code));
-  const name = (code: string) => data.skills.find((k) => k.code === code)?.name;
-  const practised = (code: string) => Boolean(stats[code]?.experienced_songs || stats[code]?.practice_minutes);
-  const strong = (code: string) => Boolean(stats[code]?.confirmed_level || stats[code]?.mastered_songs);
-  const knows = (code: string) =>
-    strong(code) ||
-    (data.skills.some((k) => k.code === code && k.category === 'スタイル') &&
-      Boolean(stats[code]?.experienced_songs));
-  const beginner = !Object.values(stats).some((s) => s.skill_level > 0);
-  const age = (date?: string | null) => (date ? Date.parse(date) : 0);
-  return songs
-    .flatMap((song) => {
-      const all = links.filter((l) => l.song_id === song.No);
-      if (focus && !all.some((l) => l.code === focus)) return [];
-      const targets = all.filter((l) => l.roles.includes('主') || l.roles.includes('習得'));
-      const required = all.filter((l) => l.roles.includes('必須'));
-      const learned =
-        completed.has(song.No) ||
-        (targets.length > 0 &&
-          targets.every((l) =>
-            data.ratings.some(
-              (r) =>
-                r.song_id === song.No &&
-                r.code === l.code &&
-                (r.stage === 4 ||
-                  (r.stage === 1 && data.skills.some((k) => k.code === l.code && k.category === 'スタイル'))),
-            ),
-          ));
-      if (learned && mode !== '復習' && !includeLearned) return [];
-      const gaps = targets.filter((l) => !knows(l.code));
-      const missing = targets.filter((l) => !practised(l.code));
-      const weak = all.filter(
-        (l) =>
-          practised(l.code) &&
-          !strong(l.code) &&
-          !data.skills.some((k) => k.code === l.code && k.category === 'スタイル'),
-      );
-      const strengths = all.filter((l) => strong(l.code));
-      const relevant = all.filter((l) => liveSkills.has(l.code));
-      const last = Math.max(
-        0,
-        ...all.map((l) => age(stats[l.code]?.last_practiced_at)),
-        ...state.sessions.filter((p) => p.songNo === song.No).map((p) => age(p.date)),
-      );
-      const level = Math.max(0, ...all.map((l) => stats[l.code]?.skill_level ?? 0));
-      const difficulty = song.演奏難易度;
-      if (mode === '復習' && !learned && (!last || Date.now() - last < 7 * 86400000)) return [];
-      if (mode === '弱点克服' && !weak.length) return [];
-      if (mode === '得意技強化' && !strengths.length) return [];
-      if (mode === '新技術開拓' && !missing.length) return [];
-      if (mode === 'ライブ対策' && !relevant.length) return [];
-      if (mode === 'ステップアップ' && !focus && !manual && difficulty !== level + 1 && difficulty !== level)
-        return [];
-      if (beginner && !manual && !focus && mode !== 'ライブ対策' && mode !== '復習' && difficulty > 2) return [];
-      const readiness = required.map((l) =>
-        Math.max(
-          0,
-          ...data.ratings
-            .filter((r) => r.code === l.code)
-            .map((r) => r.stage / (data.skills.find((k) => k.code === l.code)?.category === 'スタイル' ? 1 : 4)),
-        ),
-      );
-      const factors = [
-        readiness.length ? readiness.reduce((a, b) => a + b, 0) / readiness.length : 1,
-        Math.max(0, 1 - Math.max(0, level - difficulty, difficulty - level - 1) * 0.35),
-        gaps.length / Math.max(1, targets.length),
-        song.エチュード適性 / 5,
-        genres.has(song.推奨ルート) ? 1 : 0,
-      ];
-      const score = Math.round(factors.reduce((n, v, i) => n + v * config.weights[i], 0));
-      const first = (rows: Link[]) => name(rows[0]?.code) || song.主スキル;
-      const reason =
-        mode === '復習'
-          ? last
-            ? new Date(last).toLocaleDateString('ja-JP') + 'に練習した技術を復習。'
-            : '習得した曲をもう一度。'
-          : mode === 'ライブ対策'
-            ? 'ライブの曲と共通する「' + first(relevant) + '」を練習できます。'
-            : mode === '弱点克服'
-              ? '取り組み中の「' + first(weak) + '」を別のフレーズで確認。'
-              : mode === '得意技強化'
-                ? '安定して弾けた「' + first(strengths) + '」を活かせる曲です。'
-                : mode === '新技術開拓'
-                  ? '未経験の「' + first(missing) + '」に挑戦できます。'
-                  : focus
-                    ? '「' + name(focus) + '」の練習に使える曲です。'
-                    : level === 0
-                      ? '「' + song.主スキル + '」を入門曲から始められます。'
-                      : '関連する技術は推定Lv.' +
-                        level +
-                        '。' +
-                        (level < difficulty ? 'ひとつ上の難易度で' : '同じ難易度で') +
-                        '「' +
-                        first(gaps) +
-                        '」を練習できます。';
-      const next = targets.some((l) =>
-        data.edges.some(
-          (e) =>
-            e.is_active &&
-            e.dst === l.code &&
-            strong(e.src) &&
-            ['prerequisite', 'development', 'branch'].includes(e.relation),
-        ),
-      );
-      return [{ song, score, reason, last, tags: targets.map((l) => name(l.code)), live: live.has(song.No), next }];
-    })
-    .sort(
-      (a, b) =>
-        (mode === '復習' ? a.last - b.last : mode === 'ライブ対策' ? Number(b.live) - Number(a.live) : 0) ||
-        b.score - a.score ||
-        Number(b.next) - Number(a.next) ||
-        b.song.エチュード適性 - a.song.エチュード適性 ||
-        a.song.No - b.song.No,
-    );
+  const sessions = state.sessions;
+  const recent = new Set([...evidence,...sessions.slice(0,20).map(s=>s.songNo), ...completed]);
+  const history = all.filter(s=>recent.has(s.No));
+  const genres = new Set([...state.favoriteRoutes,...history.map(s=>s.category)]);
+  const roots = new Set(history.flatMap(s=>s.roots));
+  const liveIds = new Set(state.livePlans
+    .filter(p=>!p.archivedAt && (!p.date || p.date>=new Date().toLocaleDateString('sv-SE')))
+    .flatMap(p=>[...p.songNos,...p.externalSongs.map(s=>resolveSong(all,s.title,s.artist))]));
+  const liveSongs = all.filter(s=>liveIds.has(s.No));
+  const names = new Map(data.skills.map(k=>[k.code,k.name]));
+  const styles = new Set(data.skills.filter(k=>k.category==='スタイル').map(k=>k.code));
+  const weights = recommendationWeights(data.config.weights);
+  if (beginner) {
+    const shift = Math.max(0,Math.min(5,10-weights[5],weights[2]));
+    weights[2]-=shift;
+    weights[5]+=shift;
+  }
+  const scoreList = songs.flatMap(song=>{
+    const review = mode==='復習';
+    const entry = byId.get(song.id);
+    const meters = state.songMetersBySongId?.[song.id];
+    const recorded = entry || completed.has(song.No) || (meters && meterTotal(meters)>0) ||
+      sessions.some(s=>s.songNo===song.No) || data.ratings.some(r=>r.song_id===song.No && r.stage>0);
+    if (!song.isEtude && (!review || !recorded || root)) return [];
+    if (root && !song.roots.includes(root)) return [];
+    const links = data.links.filter(l=>l.song_id===song.No);
+    if (focus && !song.skillIds.includes(focus)) return [];
+    const targets = links.filter(l=>l.roles.includes('主') || l.roles.includes('習得')).map(l=>l.code);
+    const prerequisites = links.filter(l=>l.roles.includes('必須'));
+    const learned = completed.has(song.No) || (targets.length>0 && targets.every(code=>
+      data.ratings.some(r=>r.song_id===song.No && r.code===code && r.stage>=(styles.has(code)?1:4))));
+    if (learned && !review && !includeLearned && !root) return [];
+    if (entry && mode==='ステップアップ' && !manual && !focus && !root) return [];
+    const last = Math.max(timestamp(entry?.addedAt),...sessions.filter(p=>p.songNo===song.No).map(p=>timestamp(p.date)),
+      ...data.ratings.filter(r=>r.song_id===song.No && r.stage>0).map(r=>timestamp(r.verified_at)));
+    const techniqueAge = Math.max(0,...song.skillIds.filter(k=>strength.has(k)).map(k=>timestamp(data.stats[k]?.last_practiced_at)));
+    const stale = Date.now()-7*86400000;
+    if (review && ((last || techniqueAge)>stale || !(learned || entry || (meters && meterTotal(meters)>=10) || techniqueAge))) return [];
+    const missing = targets.filter(k=>!seen.has(k));
+    const gaps = targets.filter(k=>!strength.has(k) || weak.has(k));
+    const weakness = song.skillIds.find(k=>weak.has(k)) ??
+      song.skillIds.find(k=>seen.has(k) && !strength.has(k) && !styles.has(k));
+    const best = song.skillIds.find(k=>strength.has(k));
+    const overlap = song.roots.find(r=>roots.has(r));
+    const live = (mode==='ライブ対策' ? liveSongs : []).map(source=>({
+      source, code:source.skillIds.find(k=>song.skillIds.includes(k)), common:source.roots.find(r=>song.roots.includes(r)),
+    })).filter(x=>x.code || x.common).sort((a,b)=>Number(!!b.common)+Number(!!b.code)-Number(!!a.common)-Number(!!a.code))[0];
+    if ((mode==='弱点克服' && !weakness) || (mode==='得意技強化' && !best) ||
+        (mode==='新技術開拓' && !missing.length) || (mode==='ライブ対策' && !live)) return [];
+    const diff = song.difficulty-level;
+    if (beginner && !manual && !focus && !root && mode==='ステップアップ' && song.difficulty>3) return [];
+    const ready = prerequisites.length ? prerequisites.reduce((sum,l)=>sum+(ability.practice.get(l.code) ?? 0),0)/prerequisites.length : 1;
+    const fit = beginner && song.difficulty<=3 ? 1 : Math.max(0,1-.32*Math.max(0,-diff,diff-1));
+    const novelty = gaps.length / Math.max(1,targets.length);
+    const categoryMatch = genres.has(song.category);
+    const rootMatch = mode==='ライブ対策' ? !!live?.common : !!overlap;
+    const factors = [ready,fit,novelty,song.etudeSuitability/100,
+      (Number(categoryMatch)+Number(rootMatch))/2,song.standardScore/100];
+    const score = Math.max(0,Math.min(100,Math.round(factors.reduce((sum,v,i)=>sum+v*weights[i],0))));
+    const code = focus ?? (mode==='弱点克服' ? weakness : mode==='得意技強化' ? best :
+      mode==='ライブ対策' ? live?.code : mode==='新技術開拓' ? missing[0] : gaps[0]) ?? targets[0];
+    const skill = concise(names.get(code) || song.主スキル.split('・')[0] || 'フレーズ','演奏技術');
+    const low = weakness && weak.get(weakness);
+    const common = root ?? overlap;
+    const reason = mode==='ライブ対策' && liveIds.has(song.No)
+      ? '本番に向けて'+skill+'を確認'
+      : mode==='ライブ対策' && live
+      ? (live.code ? '「'+concise(live.source.title,'ライブ曲',7)+'」と共通の'+skill : rootLabel(live.common!)+'でライブ曲を先取り')
+      : review ? '久しぶりの'+skill+'を復習'
+      : mode==='弱点克服' ? (low ? meterNames[low]+'を強化 · ' : '苦手を克服 · ')+skill
+      : mode==='得意技強化' ? '得意な'+skill+'に磨きをかける'
+      : common ? rootLabel(common)+'の源流 · '+skill
+      : mode==='新技術開拓' ? '初めての'+skill+'に挑戦'
+      : beginner ? (song.standardScore>=80?'定番曲で':'入門曲で')+skill+'を練習'
+      : diff===1 ? '今の実力＋1段階 · '+skill
+      : skill+'の'+(diff>1?'ステップアップ':'基礎固め');
+    const next = targets.some(k=>data.edges.some(e=>e.is_active && e.dst===k && strength.has(e.src) && e.relation!=='related'));
+    const priority = mode==='ライブ対策' ? 12*Number(!!live?.code)+12*Number(!!live?.common)+5*Number(liveIds.has(song.No))
+      : mode==='弱点克服' ? 12*Number(!!low)+7*Number(!!overlap)
+      : mode==='得意技強化' ? 12*Number(categoryMatch)+8*song.skillIds.filter(k=>strength.has(k)).length/Math.max(1,song.skillIds.length)
+      : mode==='新技術開拓' ? 16*Number(!!overlap)
+      : mode==='ステップアップ' ? (beginner ? song.standardScore*.15 : diff>=0 && diff<=1.5 ? 18 : 0)+song.etudeSuitability*.04
+      : 0;
+    return [{song,score,reason,last:last||techniqueAge,tags:targets.map(k=>names.get(k)),live:liveIds.has(song.No),next,rank:score+priority}];
+  }).sort((a,b)=>(mode==='復習'?a.last-b.last:0) || b.rank-a.rank || Number(b.next)-Number(a.next) || a.song.No-b.song.No);
+  if (!beginner || mode!=='ステップアップ' || manual || root || focus) return scoreList;
+  const levels = new Set<number>();
+  const first = scoreList.filter(o=>!levels.has(o.song.difficulty) && levels.add(o.song.difficulty));
+  return [...first,...scoreList.filter(o=>!first.includes(o))];
 }
 
 export function profileItems(data: Growth, state: QuestState, songs: Song[]) {

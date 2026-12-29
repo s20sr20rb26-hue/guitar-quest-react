@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, Clock3, Ellipsis, Guitar, History, Music, Plus, Radar, Zap } from 'lucide-react';
-import type { Song, AppTab } from '@/types';
+import type { Song, AppTab, ExperiencedSongEntry } from '@/types';
 import { SKILL_CATEGORIES } from '@/data/songs';
 import { canPlaySong, recommendNextSongs, type PracticeTarget, type QuestState } from '@/lib/quest';
 import { recommendations, type Growth, type Skill } from '@/lib/growth';
@@ -32,7 +32,7 @@ export interface QuestTabProps {
   onEtude: (songNo?: number) => void;
   onWeek: () => void;
   onQueue: (no: number) => void;
-  onExperience: (ids: number[]) => void;
+  onExperience: (entries: ExperiencedSongEntry[]) => void;
   onTab: (tab: AppTab) => void;
 }
 

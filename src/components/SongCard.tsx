@@ -1,3 +1,4 @@
+import { SongMetadata } from './SongMetadata';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, CircleCheck, Plus, type LucideIcon } from 'lucide-react';
 import type { Song } from '@/types';
@@ -194,7 +195,7 @@ export function SongInfo({ song, hero = false, complete = false }: {
         </strong>
         <small>{song.アーティスト}</small>
         <Tags song={song} />
-        {!hero && <Difficulty level={song.Lv} />}
+        {!hero && (song.analysisState==='ready' || song.analysisSource==='manual' && song.category!=='未分類' ? <Difficulty level={song.Lv} /> : <small>未分析</small>)}
       </div>
     </>
   );
@@ -234,9 +235,10 @@ export function SongDetail({
       <div className="song card">
         <SongInfo song={song} hero />
       </div>
+      <SongMetadata song={song} state={state} />
       <NumberCard
         values={[
-          ['難易度', 'Lv.' + song.Lv],
+          ['難易度', song.analysisState==='ready' || state.songCorrections?.[song.id]?.difficulty ? 'Lv.' + song.Lv : '－'],
           ['獲得XP', xp ?? '－'],
           ['おすすめ度', score == null ? '－' : score + '%'],
         ]}
@@ -263,9 +265,9 @@ export function SongDetail({
         <div className="listcard">
           {[
             ['カテゴリ', song.推奨ルート],
-            ['ルーツ', song.ルーツ],
-            ['適性', song.エチュード適性],
-            ['定番度', song.ジャンル定番度],
+            ['チューニング', song.tuning],
+            ['適性', song.analysisState==='ready' ? song.エチュード適性 : '－'],
+            ['定番度', song.analysisState==='ready' ? song.ジャンル定番度 : '－'],
             ['主スキル', song.主スキル],
             ['習得スキル', song.習得スキル],
             ['必須スキル', song.必須スキル],

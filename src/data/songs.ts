@@ -1,16 +1,8 @@
+import { songRecord } from '@/lib/ability';
+import { categories } from '../../supabase/functions/_shared/genres';
 import { GENERATED_SONGS } from '@/data/generatedSongs';
 
-export const ROUTE_OPTIONS: string[] = [
-  '邦楽ロック',
-  'J-POP',
-  'けいおん!',
-  'アニソン/ボカロ',
-  '洋楽ロック',
-  'カッティング/ファンク',
-  'ブルース/R&R',
-  'R&B/フュージョン',
-  '民謡',
-];
+export const ROUTE_OPTIONS = categories;
 
 export const SKILL_CATEGORIES = [
   { key: 'all', label: '全部のスキル', keywords: [] as string[] },
@@ -24,4 +16,4 @@ export const SKILL_CATEGORIES = [
   { key: 'ensemble', label: 'アンサンブル', keywords: ['アンサンブル', 'バンド', 'グルーヴ', '歌伴', 'セッション'] },
 ] as const;
 
-export const INITIAL_SONGS = GENERATED_SONGS;
+export const INITIAL_SONGS = GENERATED_SONGS.map(song => songRecord(song, []));

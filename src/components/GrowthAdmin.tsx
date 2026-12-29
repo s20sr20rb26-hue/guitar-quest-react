@@ -2,6 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { ROUTE_OPTIONS } from '@/data/songs';
 import { relations, type Role, type Growth } from '@/lib/growth';
+import { parseRoots } from '@/lib/roots';
+import { mapTags, rootIds, rootLabel } from '../../supabase/functions/_shared/genres';
+import { RootChoices } from './RootChoices';
 
 export type Manage = (action: string, payload: unknown) => Promise<void>;
 const roles: Role[] = ['主', '習得', '必須'];
@@ -100,13 +103,23 @@ function TagField({
 }
 
 export function GrowthAdmin({ growth, manage }: { growth: Growth; manage: Manage }) {
-  const actions = ['settings', 'edge', 'override', 'song'];
+  const actions = ['settings', 'edge', 'override', 'song', 'roots'];
   const [mode, setMode] = useState(0);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [edgeId, setEdgeId] = useState(0);
   const [pairId, setPairId] = useState(0);
   const [tags, setTags] = useState(blank);
+  const [editSong, setEditSong] = useState(growth.songs[0]);
+  const [roots, setRoots] = useState<string[]>([]);
+  const canonical = growth.songs[0]?.is_etude != null;
+  const supportsRootEdit = Array.isArray(growth.songs[0]?.roots);
+  const choices = rootIds.map(rootLabel);
+  function selectSong(song: Growth['songs'][number]) {
+    setEditSong(song);
+    setRoots(mapTags(parseRoots(song.roots).map(name=>({name}))).map(rootLabel));
+    setNotice('');
+  }
   const edge = growth.edges[edgeId],
     pair = growth.links[pairId],
     cfg = growth.config;
@@ -116,6 +129,7 @@ export function GrowthAdmin({ growth, manage }: { growth: Growth; manage: Manage
     if (pending) return;
     const form = e.currentTarget;
     const values = Object.fromEntries(new FormData(form));
+    const names = canonical ? roots.map(name=>rootIds.find(id=>rootLabel(id)===name)!) : roots;
     let payload: unknown = values;
     if (mode === 0) {
       const weights = cfg.weights.map((_, i) => Number(values['w' + i]));
@@ -145,25 +159,38 @@ export function GrowthAdmin({ growth, manage }: { growth: Growth; manage: Manage
         required_level: values.level || null,
       };
     } else {
-      if (
+      if (!names.length) {
+        setNotice('ルーツを1つ以上選択または入力してください');
+        return;
+      }
+      if (mode === 4) {
+        payload = { song_id: editSong.song_id, previous: editSong.roots, roots: names };
+      } else if (
         !tags.主.length ||
         Array.from(form.querySelectorAll<HTMLInputElement>('input:not([name])')).some((i) => i.value.trim())
       ) {
         setNotice('入力中のスキルを選択するか、検索欄を空にしてください');
         return;
+      } else {
+        // Older servers accept only text. Never send a stringified JSON array to them.
+        payload = { ...values, tags, roots: supportsRootEdit ? names : names.join('|') };
       }
-      payload = { ...values, tags };
     }
     setPending(true);
     try {
       await manage(actions[mode], payload);
-      setNotice(mode === 3 ? '曲を追加しました' : '設定を保存しました');
+      setNotice(mode === 3 ? '曲を追加しました' : mode === 4 ? 'ルーツを保存しました' : '設定を保存しました');
       if (mode === 3) {
         form.reset();
         setTags(blank());
+        setRoots([]);
+      } else if (mode === 4) {
+        setEditSong({ ...editSong, roots: names });
       }
-    } catch {
-      setNotice('保存できませんでした。入力値・重複・通信状態を確認してください。');
+    } catch (error) {
+      setNotice((error as Error)?.message === 'Stale roots'
+        ? '別の変更が保存されています。画面を再読み込みして確認してください。'
+        : '保存できませんでした。入力値・重複・通信状態を確認してください。');
     } finally {
       setPending(false);
     }
@@ -185,13 +212,20 @@ export function GrowthAdmin({ growth, manage }: { growth: Growth; manage: Manage
   return (
     <section>
       <h2>スキル管理</h2>
-      <div className="g-options my-3">
-        {['配点', '関係', '個別設定', '楽曲追加'].map((label, i) => (
+      <div className="g-options g-admin-tabs my-3">
+        {['配点', '関係', '個別設定', '楽曲追加', 'ルーツ編集'].map((label, i) => (
           <button
             key={label}
-            disabled={pending}
+            disabled={pending || (i === 4 && !supportsRootEdit)}
+            title={i === 4 && !supportsRootEdit ? '既存曲の編集にはDBの更新が必要です' : undefined}
             aria-pressed={mode === i}
             onClick={() => {
+              if (mode === i) return;
+              if (i === 4) selectSong(growth.songs[0]);
+              if (i === 3) {
+                setRoots([]);
+                setTags(blank());
+              }
               setMode(i);
               setNotice('');
             }}
@@ -216,7 +250,7 @@ export function GrowthAdmin({ growth, manage }: { growth: Growth; manage: Manage
             {num('確認済みに必要な安定曲数', 'stable_count', cfg.stable_count, 20, 2)}
             <h3>推薦配点（合計100）</h3>
             <div className="g-fields">
-              {['必須スキル', 'レベル適合', '新しい技術', '適性', '好み'].map((k, i) =>
+              {['必須スキル', 'レベル適合', '新しい技術', '適性', 'カテゴリ・ルーツ', '定番度'].slice(0,cfg.weights.length).map((k, i) =>
                 num(k, 'w' + i, cfg.weights[i], 100),
               )}
             </div>
@@ -287,23 +321,44 @@ export function GrowthAdmin({ growth, manage }: { growth: Growth; manage: Manage
                 ))}
               </select>
             </label>
-            <label>
-              ルーツ
-              <input name="roots" required />
-            </label>
-            {roles.map((role) => (
-              <TagField
-                key={role}
-                role={role}
-                data={growth}
-                tags={tags[role]}
-                change={(v) => setTags({ ...tags, [role]: v })}
-              />
-            ))}
           </>
         )}
+        {mode === 4 && (
+          <label className="min-w-0">
+            楽曲を選択
+            <select
+              value={editSong.song_id}
+              disabled={pending}
+              onChange={(e) => selectSong(growth.songs[e.currentTarget.selectedIndex])}
+            >
+              {growth.songs.map((s) => (
+                <option key={s.song_id} value={s.song_id}>{s.song_id}. {s.title} / {s.artist}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(mode === 3 || mode === 4) && (
+          <fieldset className="card min-w-0" disabled={pending}>
+            <RootChoices
+              choices={choices}
+              selected={roots}
+              max={3}
+              hint="1〜3つ選択"
+              onChange={(names) => { setRoots(names); setNotice(''); }}
+            />
+          </fieldset>
+        )}
+        {mode === 3 && roles.map((role) => (
+          <TagField
+            key={role}
+            role={role}
+            data={growth}
+            tags={tags[role]}
+            change={(v) => setTags({ ...tags, [role]: v })}
+          />
+        ))}
         <button className="g-control primary w-full" disabled={pending}>
-          {pending ? '保存中…' : mode === 3 ? '楽曲を登録' : '設定を保存'}
+          {pending ? '保存中…' : mode === 3 ? '楽曲を登録' : mode === 4 ? 'ルーツを保存' : '設定を保存'}
         </button>
         {notice && <p role="status">{notice}</p>}
       </form>
