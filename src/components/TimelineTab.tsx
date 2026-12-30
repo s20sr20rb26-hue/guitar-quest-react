@@ -37,6 +37,7 @@ interface TimelineTabProps {
   onThreadViewChange: (open: boolean) => void;
   graph?: Friends;
   attachments: string[];
+  onAttachment: (label: string) => void;
   onFriends: (page: FFPage) => void;
 }
 
@@ -49,7 +50,7 @@ function formatPostDate(value: string): string {
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date);
 }
 
-export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, onThreadViewChange, graph, attachments, onFriends }: TimelineTabProps) {
+export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, onThreadViewChange, graph, attachments, onAttachment, onFriends }: TimelineTabProps) {
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const latestRequest = useRef<symbol | null>(null);
   const [fetched, setPosts] = useState<TimelinePost[]>([]);
@@ -266,6 +267,12 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
   const renderPost = (post: TimelinePost) => {
     const inThread = threadPostId === post.id;
     const postDate = post.kind === 'note' ? post.createdAt : post.practicedAt;
+    const target = post.kind === 'practice'
+      ? post.artist === 'ライブ全体' ? 'ライブ · ' + post.songName : post.songName + ' · ' + post.artist
+      : post.attachment;
+    const canOpen = target && attachments.includes(target) &&
+      (post.userId === currentUserId || !target.startsWith('ライブ · '));
+    const open = canOpen ? () => onAttachment(target) : undefined;
     const body = post.kind === 'note' ? post.body : post.memo;
     return (
       <>
@@ -281,8 +288,11 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
         </div>
 
         {post.kind==='note' && body.startsWith('SKILL UNLOCKED\n')?<UnlockCard lines={body.split('\n').slice(1)}/>:body?.trim() && <p className="post-body">{body}</p>}
-        {post.attachment && <p className="post-body ff-muted">{post.attachment}</p>}
-        {post.kind === 'practice' && <PracticeCard post={post} />}
+        {post.attachment && (open ?
+          <button className="post-body ff-muted text-left underline underline-offset-4"
+            onClick={open}>{post.attachment}</button>
+          : <p className="post-body ff-muted">{post.attachment}</p>)}
+        {post.kind === 'practice' && <PracticeCard post={post} onOpen={open} />}
 
         <div className="post-actions">
           <button

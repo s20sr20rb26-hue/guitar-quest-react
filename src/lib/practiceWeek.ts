@@ -17,6 +17,7 @@ export function practiceWeek(state: QuestState, today: number) {
     recent: recent.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)),
     days,
     minutes,
+    activeDays: minutes.filter(Boolean).length,
     total: minutes.reduce((a, b) => a + b, 0),
   };
 }

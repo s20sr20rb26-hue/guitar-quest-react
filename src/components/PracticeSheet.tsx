@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { getAppHistoryState, pushAppHistoryView, returnFromAppHistoryView } from '@/lib/appHistory';
 import { SongArtwork } from './SongArtwork';
+import { wholeLive } from '@/lib/challenge';
 import { dayNumber, practiceWeek } from '@/lib/practiceWeek';
 import type { QuestState } from '@/lib/quest';
 
@@ -106,7 +107,7 @@ export function WeekHistory({
           return (
             <div key={s.id} className="row skill">
               <div className="album grid place-items-center">
-                {s.livePlanId ? (
+                {wholeLive(s) ? (
                   <CalendarDays />
                 ) : (
                   <SongArtwork

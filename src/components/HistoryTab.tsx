@@ -1,11 +1,13 @@
 import { PracticeSheet } from './PracticeSheet';
 import { searchItunesSongs, type ItunesTrack } from '@/lib/itunes';
 import { Numbers } from './SongCard';
-import { compactTime as formatDuration } from '@/lib/challenge';
+import { compactTime as formatDuration, songId, wholeLive } from '@/lib/challenge';
 import { BarChart3, CalendarDays, Clock3, Guitar, MessageSquare, Star, Trash2, Pencil, Lock, Plus, Search, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { SongArtwork } from '@/components/SongArtwork';
-import { INITIAL_SONGS } from '@/data/songs';
+import type { Song } from '@/types';
+import { practiceWeek } from '@/lib/practiceWeek';
+import { resolveSong } from '@/lib/growth';
 import type { PracticeSession, PracticeTarget, QuestState } from '@/lib/quest';
 
 interface HistoryTabProps {
@@ -13,6 +15,10 @@ interface HistoryTabProps {
   onEdit:(session:PracticeSession)=>void;
   names:Record<string,string>;
   state: QuestState;
+  today: number;
+  songs: Song[];
+  onOpenSong: (no: number) => void;
+  onOpenLive: (id: string, song?: string) => void;
   onDeleteSession: (id: string) => void;
 }
 
@@ -68,7 +74,7 @@ function FindPracticeSong({ close, choose }: { close: () => void; choose: Histor
   </PracticeSheet>;
 }
 
-export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: HistoryTabProps) {
+export function HistoryTab({ state, today, songs, onOpenSong, onOpenLive, onDeleteSession, onEdit, onRecord, names }: HistoryTabProps) {
   const [searching, setSearching] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PracticeSession | null>(null);
   const sessions = [...state.sessions].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
@@ -78,21 +84,11 @@ export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: 
   const now = new Date();
   const todayKey = dateKey(now);
 
-  const weeklyDays = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(now);
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - (6 - index));
-    const key = dateKey(date);
-    const minutes = sessions
-      .filter((session) => dateKey(new Date(session.date)) === key)
-      .reduce((sum, session) => sum + session.durationMin, 0);
-    return {
-      key,
-      day: date.getDate(),
-      weekday: ['日', '月', '火', '水', '木', '金', '土'][date.getDay()],
-      minutes,
-      isToday: key === todayKey,
-    };
+  const { days, minutes, total: weekMinutes, activeDays } = practiceWeek(state, today);
+  const weeklyDays = days.map((value, i) => {
+    const date = new Date(value * 86400000);
+    return { key: value, day: date.getUTCDate(), weekday: '日月火水木金土'[date.getUTCDay()],
+      minutes: minutes[i], isToday: value === today };
   });
 
   const todayMinutes = weeklyDays[weeklyDays.length - 1]?.minutes ?? 0;
@@ -103,7 +99,6 @@ export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: 
     })
     .reduce((sum, session) => sum + session.durationMin, 0);
   const totalMinutes = sessions.reduce((sum, session) => sum + session.durationMin, 0);
-  const weekMinutes = weeklyDays.reduce((sum, day) => sum + day.minutes, 0);
   const maxDayMinutes = Math.max(30, ...weeklyDays.map((day) => day.minutes));
 
   const groupedSessions = sessions.reduce<Record<string, PracticeSession[]>>((groups, session) => {
@@ -118,7 +113,7 @@ export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: 
       <section className="card report">
         <div className="between mb-4">
           <h2>練習レポート</h2>
-          <small className="row"><BarChart3 size={15} />直近7日 {formatDuration(weekMinutes)}</small>
+          <small className="row"><BarChart3 size={15} />直近7日 · {activeDays}日 · {formatDuration(weekMinutes)}</small>
         </div>
         <Numbers values={[
           ['今日', formatDuration(todayMinutes)], ['今月', formatDuration(monthMinutes)], ['累計', formatDuration(totalMinutes)],
@@ -172,10 +167,16 @@ export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: 
                     {daySessions.map((session) => {
                       const time = new Date(session.date);
                       const timeLabel = `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
-                      const databaseSong = INITIAL_SONGS.find((song) => song.No === session.songNo);
+                      const no = session.songNo || (!wholeLive(session) && resolveSong(songs, session.songName, session.artist ?? ''));
+                      const databaseSong = songs.find(song => song.No === no);
+                      const live = state.livePlans.find(p => p.id === session.livePlanId ||
+                        (!session.livePlanId && p.externalSongs.some(t => t.id === session.externalSongId)));
                       const externalSong = session.externalSongId ? externalSongsById.get(session.externalSongId) : undefined;
-                      const isLivePractice = Boolean(session.livePlanId);
+                      const isLivePractice = wholeLive(session);
                       const artist = isLivePractice ? 'ライブ全体' : session.artist || databaseSong?.アーティスト || externalSong?.artist || '';
+                      const open = live
+                        ? () => onOpenLive(live.id, no ? String(no) : songId({ ...session, artist }) ?? undefined)
+                        : databaseSong ? () => onOpenSong(databaseSong.No) : undefined;
                       return (
                         <article key={session.id} className="card">
                           <div className="flex items-start gap-3">
@@ -194,7 +195,10 @@ export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: 
                             <div className="min-w-0 flex-1">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="break-words text-base font-black text-white">{session.songName}</p>
+                                  {open ? <button className="history-destination" onClick={open}
+                                    aria-label={session.songName + (live ? 'をライブで開く' : 'をクエストで開く')}>
+                                    {session.songName}<ChevronRight size={14}/>
+                                  </button> : <p className="break-words text-base font-black text-white">{session.songName}</p>}
                                   <p className="mt-0.5 text-xs text-muted">{timeLabel}</p>
                                 </div>
                                 <p className="shrink-0 text-xl font-black text-primary">{formatDuration(session.durationMin)}</p>
@@ -210,7 +214,7 @@ export function HistoryTab({ state, onDeleteSession, onEdit, onRecord, names }: 
                                 </span>
                                 <span className="flex items-center gap-1 text-xs text-muted">
                                   <Clock3 className="h-3.5 w-3.5" />
-                                  {isLivePractice ? 'ライブ練習' : '練習記録'}
+                                  {session.livePlanId || live ? 'ライブ練習' : '練習記録'}
                                 </span>
                               </div>
 

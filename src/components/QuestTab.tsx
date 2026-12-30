@@ -1,44 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, Clock3, Ellipsis, Guitar, History, Music, Plus, Radar, Zap } from 'lucide-react';
+import { CalendarDays, Clock3, Ellipsis, Guitar, History, Music, Radar, Zap } from 'lucide-react';
 import type { Song, AppTab, ExperiencedSongEntry } from '@/types';
 import { SKILL_CATEGORIES } from '@/data/songs';
-import { canPlaySong, recommendNextSongs, type PracticeTarget, type QuestState } from '@/lib/quest';
+import { canPlaySong, recommendNextSongs, type QuestOrigin } from '@/lib/quest';
 import { recommendations, type Growth, type Skill } from '@/lib/growth';
 import { dayNumber, periodXP, practiceWeek, type Assessment } from '@/lib/practiceWeek';
 import { supabase, withTimeout } from '@/lib/supabase';
-import { Album, Difficulty, Heading, Numbers, SongList, type SongActions } from './SongCard';
-import { Challenge } from './Challenge';
-import { PracticeSheet } from './PracticeSheet';
-import { LiveList, LiveSongDetail, TrackArt } from './LiveShared';
-import { defaultPlan, liveCountdown, pastLive, setlist, songTrack, type ChallengePlan, type SongMeters } from '@/lib/challenge';
-import { returnFromAppHistoryView } from '@/lib/appHistory';
+import { Album, Heading, Numbers, type SongActions } from './SongCard';
+import { PracticeHero, type PracticeActions } from './PracticeHero';
+import { songTrack } from '@/lib/challenge';
 import { SkillRow } from './SkillSummary';
 
-export interface QuestTabProps {
+export interface QuestTabProps extends PracticeActions {
   songs: Song[];
-  state: QuestState;
   growth: Growth | null;
   recording: boolean;
-  today: number;
   onToggleComplete: (songNo: number) => void;
   onLogSession: (song: Song) => void;
   startEtudes: boolean;
-  onOpenEtudes: () => void;
-  onLogTrack: (target: PracticeTarget, meters?: SongMeters) => void;
-  onSavePlan: (id: string, plan: ChallengePlan) => void;
-  onLive: (liveId: string | null, song?: string) => void;
-  onManageLive: (id?: string) => void;
+  onAddToLive: (song: Song, liveId: string) => void;
+  onCreateLivePlan: (title: string, date: string, song: Song) => void;
   onSetFavoriteRoutes: (routes: string[]) => void;
-  onEtude: (songNo?: number) => void;
+  onQuest: (songNo: number, origin: QuestOrigin) => void;
+  onRemoveQuest: (songNo: number) => void;
   onWeek: () => void;
-  onQueue: (no: number) => void;
   onExperience: (entries: ExperiencedSongEntry[]) => void;
   onTab: (tab: AppTab) => void;
 }
 
 export function Conditions({ props, pick }: { props: QuestTabProps; pick: (song: Song) => void }) {
   const { songs, state, growth } = props;
-  const current = songs.find((s) => String(s.No) === state.activeSongId);
+  const current = songs.find((s) => String(s.No) === state.activeQuestSongId);
   const choices = SKILL_CATEGORIES.filter((c) => c.key !== 'all');
   const [tech, setTech] = useState(
     () => choices.find((c) => c.keywords.some((k) => current?.主スキル.includes(k)))?.key,
@@ -147,7 +139,7 @@ function WeekXP({ growth, today }: { growth: Growth | null; today: number }) {
 
 function Week({ props }: { props: QuestTabProps }) {
   const { state, today, growth, onWeek } = props;
-  const { total, minutes, days } = practiceWeek(state, today);
+  const { total, minutes, days, activeDays } = practiceWeek(state, today);
   const todayMin = minutes[6];
   const maxV = Math.max(45, ...minutes) + 15;
   const height = (min: number) => (min / maxV) * 100 + '%';
@@ -199,7 +191,7 @@ function Week({ props }: { props: QuestTabProps }) {
             [
               '練習日数',
               <>
-                {minutes.filter(Boolean).length}
+                {activeDays}
                 <span>/ {days.length}日</span>
               </>,
               CalendarDays,
@@ -240,99 +232,31 @@ export function QuestTab({ props, actions, options, skill, skills, etudes }: {
   skills: () => void;
   etudes: () => void;
 }) {
-  const { state, growth, songs, today, onLive, onManageLive, onEtude, onLogTrack } = props;
-  const [panel, setPanel] = useState<'lives' | 'past' | 'song' | null>(null);
-  const navigation = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const bar = navigation.current;
-    const selected = bar?.querySelector<HTMLButtonElement>('[aria-pressed=true]');
-    if (bar && selected) {
-      bar.scrollLeft = selected.offsetLeft - (bar.clientWidth - selected.clientWidth) / 2;
-    }
-  }, [state.activeLiveId, state.activeSongId]);
-  const liveMode = state.mode === 'live';
-  const live = liveMode ? state.livePlans.find(p => p.id === state.activeLiveId) : undefined;
-  const list = live && setlist(live, songs, state);
-  const current = songs.find(s => String(s.No) === state.activeSongId);
-  const track = liveMode ? list?.tracks.find(t => t.id === state.activeSongId) : current && songTrack(current, state);
-  const song = track?.song;
+  const { state, growth, songs } = props;
+  const queue = state.quests.flatMap(entry => {
+    const song = songs.find(s => s.No === entry.songNo);
+    return song ? [{ ...entry, song }] : [];
+  });
+  const current = queue.find(q => q.song.id === state.activeQuestSongId);
+  const song = current?.song;
   const related = song ? [
     ...new Set([song.主スキル, song.習得スキル, song.必須スキル].join('・').split('・').filter(Boolean)),
   ] : [];
-  const queue = songs.filter(s => state.questQueue?.includes(s.No) && s.No !== song?.No);
-  const upcoming = state.livePlans.filter(p => !pastLive(p, today)).sort((a, b) =>
-    (a.date || '9999').localeCompare(b.date || '9999'));
-  function dismiss() {
-    setPanel(null);
-    returnFromAppHistoryView('quest-sheet');
-  }
+  const library = () => props.onTab('courses');
   return (
     <>
-      <div className="between quest-top">
-        <div className="mode-switch" role="group" aria-label="クエストの種類">
-          <button aria-pressed={liveMode} onClick={() => {
-            if (!liveMode) onLive(upcoming[0]?.id ?? null);
-            else setPanel('lives');
-          }}>ライブ</button>
-          <button aria-pressed={!liveMode} onClick={() => onEtude()}>エチュード</button>
+      {current && song ? <>
+        <div className="between quest-top">
+          <small className="quest-origin">{current.origin}</small>
+          <button className="circle tool" aria-label="クエストの設定" title="クエストの設定"
+            onClick={options}><Ellipsis size={20} /></button>
         </div>
-        <button className="circle tool" aria-label="クエストの設定" title="クエストの設定"
-          onClick={liveMode ? () => setPanel('lives') : options}><Ellipsis size={20} /></button>
-      </div>
-      {live && <div className="live-switch">
-        <button className="chip" onClick={() => setPanel('lives')}>
-          <span className="truncate">{live.title}</span> · {liveCountdown(live, today)} <ChevronDown size={14} />
-        </button>
-        {list && list.tracks.length > 0 && <div className="scroll-pills track-nav" ref={navigation}>
-          {list.tracks.map((t, i) => <button key={i} className={'chip ' + list.tone(t)}
-            title={t.target.songName} aria-label={String(i + 1) + '曲目 ' + t.target.songName}
-            aria-pressed={track === t} onClick={() => onLive(live.id, t.id)}>
-            {String(i + 1).padStart(2, '0')}
-          </button>)}
-        </div>}
-      </div>}
-      {panel && panel !== 'song' && <PracticeSheet title={panel === 'past' ? '過去のライブから選ぶ' : 'ライブを選ぶ'}
-        close={() => setPanel(null)}>
-        <LiveList state={state} today={today} songs={songs} pastOnly={panel === 'past'}
-          select={id => { dismiss(); onLive(id); }} />
-        <button className="secondary" onClick={() => { onManageLive(); }}><Plus size={18} />ライブを作成</button>
-        {live && <button className="secondary" onClick={() => { onManageLive(live.id); }}>セットリストを見る</button>}
-      </PracticeSheet>}
-      {panel === 'song' && track && live && <PracticeSheet title="楽曲詳細" close={() => setPanel(null)}>
-        <LiveSongDetail state={state} track={track} linked pick={dismiss}
-          log={() => { setPanel(null); onLogTrack(track.target); }}
-          change={() => { onManageLive(live.id); }} />
-      </PracticeSheet>}
-      {track ? <>
-        <div className="hero-block">
-          <button className="cover" aria-label={track.target.songName + 'の楽曲詳細'}
-            onClick={() => liveMode ? setPanel('song') : song && actions.onDetail(song)}>
-            {song && !track.target.artworkUrl ? <Album song={song} hero /> : <TrackArt track={track} />}
-          </button>
-          <h1>{track.target.songName}</h1>
-          <div className="artist">{track.target.artist}</div>
-          {song && <div className="meta">
-            <Difficulty level={song.Lv} />
-            <span className="name">{related[0] || song.推奨ルート}</span>
-          </div>}
-        </div>
-        <Challenge key={track.id} track={track} plan={state.challengePlansBySongId[track.id] ?? defaultPlan(today, track.meters)}
-          today={today} concert={live && !pastLive(live, today) ? live.date : undefined}
-          log={meters => onLogTrack(track.target, meters)}
-          save={plan => props.onSavePlan(track.id, plan)}
-          next={list?.ranked.find(t => t.id !== track.id && t.pct < 80)}
-          switchTo={t => live && onLive(live.id, t.id)} />
-      </> : <div className="card quest-empty">
-        {liveMode ? live ? <>
-          <p>セットリストに曲がありません</p>
-          <button className="action-pill" onClick={() => onManageLive(live.id)}>セットリストを開く</button>
-        </> : <>
-          <p>{upcoming.length ? '連携するライブを選んでください' : '開催前のライブはありません'}</p>
-          {upcoming.length > 0 && <button className="secondary" onClick={() => setPanel('lives')}>ライブを選ぶ</button>}
-          <button className="action-pill" onClick={() => onManageLive()}><Plus size={18} />ライブを作成</button>
-          <button className="secondary" onClick={() => setPanel('past')}>過去のライブから選ぶ</button>
-          <button className="secondary" onClick={() => onEtude()}>エチュードに切り替え</button>
-        </> : <button className="action-pill" onClick={etudes}>エチュードから曲を選ぶ</button>}
+        <PracticeHero actions={props} track={songTrack(song, state)} detail={() => actions.onDetail(song)} />
+      </> : state.quests.length > 0 ? (
+        <p className="card empty" role="status">登録した曲の読み込みを待っています</p>
+      ) : <div className="card quest-empty">
+        <button className="action-pill" onClick={etudes}>エチュードから曲を選ぶ</button>
+        <button className="secondary" onClick={library}>曲ライブラリから追加</button>
       </div>}
       <Week props={props} />
       {related.length > 0 && (
@@ -355,8 +279,18 @@ export function QuestTab({ props, actions, options, skill, skills, etudes }: {
       )}
       {queue.length > 0 && (
         <>
-          <Heading title="クエストリスト" action={{ label: '曲ライブラリを開く', icon: Music, onClick: () => props.onTab('courses') }} />
-          <SongList songs={queue} actions={actions} />
+          <Heading title="クエストリスト" action={{ label: '曲ライブラリを開く', icon: Music, onClick: library }} />
+          <div className="card listcard">
+            {queue.map(item => <button key={item.songNo} className="row skill quest-item"
+              aria-pressed={item === current}
+              onClick={() => { props.onQuest(item.songNo, item.origin); window.scrollTo(0, 0); }}>
+              <Album song={item.song} />
+              <span className="copy">
+                <strong>{item.song.曲名}</strong><small>{item.song.アーティスト}</small>
+              </span>
+              <small className="quest-origin">{item.origin}</small>
+            </button>)}
+          </div>
         </>
       )}
     </>

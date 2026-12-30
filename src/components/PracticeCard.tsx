@@ -21,7 +21,7 @@ function basicPracticeIcon(subject: string) {
   return Music2;
 }
 
-export function PracticeCard({ post }: { post: TimelinePost }) {
+export function PracticeCard({ post, onOpen }: { post: TimelinePost; onOpen?: () => void }) {
   const { songName, artist, focus, artworkUrl, durationMin, rating } = post;
   const live = artist === 'ライブ全体';
   const basic = artist === '基礎練習' || songName === '基礎練習';
@@ -40,7 +40,10 @@ export function PracticeCard({ post }: { post: TimelinePost }) {
         />
       </div>
       <div className="practice-info">
-        <p className="practice-title" title={songName}>{songName}</p>
+        {onOpen
+          ? <button type="button" className="practice-title text-left underline underline-offset-4"
+              title={songName} onClick={onOpen}>{songName}</button>
+          : <p className="practice-title" title={songName}>{songName}</p>}
         {artist && <p className="practice-artist" title={artist}>{artist}</p>}
       </div>
       <PracticeTime minutes={durationMin} />

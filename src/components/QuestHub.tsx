@@ -13,7 +13,7 @@ import { Experience, SkillPreview, SkillSummary } from './SkillSummary';
 import { SkillTree } from './SkillTree';
 import { PracticeSheet } from './PracticeSheet';
 import { recommendNextSongs } from '@/lib/quest';
-import { Ring } from './LiveShared';
+import { LiveForm, LiveList, Ring } from './LiveShared';
 import { songShade } from '@/lib/challenge';
 import { GrowthAdmin, type Manage } from './GrowthAdmin';
 
@@ -25,7 +25,7 @@ const modes: [Mode, string][] = [
   ['得意技強化', '得意'],
   ['復習', '復習'],
 ];
-type Panel = 'analysis' | 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
+type Panel = 'lives' | 'create' | 'analysis' | 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
 
 function Etudes({
   growth,
@@ -136,17 +136,17 @@ function Etudes({
   );
 }
 
-export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysis: boolean; startRoot?:RootId; manage: Manage }) {
-  const { state, growth, songs, library, manage, onTab, onQueue } = props;
+export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysis: boolean; startRoot?:RootId; startDetail?: number; manage: Manage }) {
+  const { state, growth, songs, library, manage, onTab } = props;
   const [view, setView] = useState(props.startEtudes ? 1 : 0);
-  const [panel, setPanel] = useState<Panel | null>(props.startAnalysis ? 'analysis' : null);
-  const [detailNo, setDetail] = useState<number>();
+  const [panel, setPanel] = useState<Panel | null>(props.startAnalysis ? 'analysis' : props.startDetail ? 'song' : null);
+  const [detailNo, setDetail] = useState(props.startDetail);
   const detail=songs.find(s=>s.No===detailNo);
   const [root,setRoot]=useState(props.startRoot);
   const [skill, setSkill] = useState<Skill>();
   const [focus, setFocus] = useState<Skill>();
   const [admin, setAdmin] = useState(false);
-  const current = songs.find(s => String(s.No) === state.activeSongId);
+  const current = songs.find(s => String(s.No) === state.activeQuestSongId);
   const close = () => {
     setPanel(null);
     returnFromAppHistoryView('quest-sheet');
@@ -161,15 +161,17 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
     onTab('courses');
   };
   const pick = (song: Song) => {
-    props.onEtude(song.No);
+    props.onQuest(song.No, !library && (view === 1 || panel === 'conditions') && song.isEtude ? 'エチュード' : '個人練');
     close();
     if (library) onTab('quest');
     else changeView(0);
   };
   const actions: SongActions = {
     state,
-    onQueue: view === 1 && !library ? no => { props.onEtude(no); changeView(0); } : onQueue,
-    etudes: view === 1 && !library,
+    onQueue: no => {
+      const item = songs.find(s => s.No === no);
+      if (item) pick(item);
+    },
     onDetail: (s) => {
       setDetail(s.No);
       setPanel('song');
@@ -180,6 +182,8 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
     setPanel('skill');
   };
   const label = {
+    lives: 'ライブのセトリに追加',
+    create: 'ライブを作成',
     analysis: 'スキル分析',
     options: 'クエストの設定',
     conditions: '条件から選ぶ',
@@ -190,10 +194,8 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
     skill: skill?.name ?? 'スキル',
   };
   const changeSong = () => {
-    if (state.mode === 'live' && state.activeLiveId) return props.onManageLive(state.activeLiveId);
     close();
-    if (library) props.onOpenEtudes();
-    else changeView(1);
+    changeView(1);
   };
   return (
     <div className="studio">
@@ -269,7 +271,8 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
               state={state}
               growth={growth}
               onPick={() => pick(detail)}
-              onChange={changeSong}
+              etude={view === 1 && !library && detail.isEtude}
+              onLive={() => setPanel('lives')}
               onLog={() => {
                 setPanel(null);
                 props.onLogSession(detail);
@@ -277,14 +280,29 @@ export function QuestHub(props: QuestTabProps & { library: boolean; startAnalysi
               onComplete={() => props.onToggleComplete(detail.No)}
             />
           )}
+          {panel === 'lives' && detail && <>
+            <div className="card song"><SongInfo song={detail} /></div>
+            {state.livePlans.length > 0 && <LiveList state={state} songs={songs} today={props.today} adding={detail}
+              select={id => { close(); props.onAddToLive(detail, id); }} />}
+            <button className="action-pill" onClick={() => setPanel('create')}><Plus size={18} />ライブを作成</button>
+          </>}
+          {panel === 'create' && detail && <LiveForm save={(title, date) => {
+            close();
+            props.onCreateLivePlan(title, date, detail);
+          }} />}
           {panel === 'options' && (
             <>
               {current && <div className="card song">
                 <SongInfo song={current} hero />
               </div>}
               <button className="action-pill" onClick={changeSong}>
-                {current ? "別の曲に変更" : "エチュードから曲を選ぶ"}
+                エチュードから曲を選ぶ
               </button>
+              <button className="secondary" onClick={openLibrary}>曲ライブラリから追加</button>
+              {current && <button className="secondary" onClick={() => {
+                props.onRemoveQuest(current.No);
+                close();
+              }}>クエストリストから外す</button>}
               <button className="secondary" onClick={() => setPanel('conditions')}>
                 奏法・ジャンルから選ぶ
               </button>

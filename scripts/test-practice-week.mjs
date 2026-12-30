@@ -16,10 +16,18 @@ state.sessions.push({ date: date(-6), songNo: 0, durationMin: 120 });
 const week = practiceWeek(state, today);
 assert.deepEqual(week.minutes, [120, 30, 30, 30, 30, 30, 60]);
 assert.equal(week.total, 330);
-assert.equal(week.count, 7);
-assert(week.done);
-assert.equal(practiceWeek({ ...state, weekStartedAt: date(-2) }, today).count, 3);
-assert.equal(practiceWeek({ ...state, weeklySongNo: 1 }, today).count, 0);
+assert.equal(week.activeDays, 7);
+assert.equal(week.recent.length, 8);
+assert.deepEqual(practiceWeek({ ...state, weekStartedAt: date(-2), weeklySongNo: 1 }, today), week);
+const combined = practiceWeek({ sessions: [
+  { date: date(-2), songNo: 13, durationMin: 30 },
+  { date: date(0), songNo: 13, livePlanId: 'show', durationMin: 15 },
+  { date: date(0), songNo: 0, livePlanId: 'show', durationMin: 20 },
+  { date: date(0), songNo: 1, durationMin: 10 },
+] }, today);
+assert.equal(combined.activeDays, 2);
+assert.equal(combined.total, 75);
+assert.equal(combined.minutes[6], 45);
 
 const data = {
   config: { main_xp: 100, rates: [0, 10, 40, 70, 100] },
@@ -37,4 +45,4 @@ const checks = [
 ];
 assert.equal(periodXP(data, checks, today), 30);
 assert.equal(periodXP(data, checks.reverse(), today + 1), 0);
-console.log('Practice week, challenge days and assessment deltas passed.');
+console.log('Practice week, combined practice days and assessment deltas passed.');

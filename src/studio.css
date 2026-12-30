@@ -331,18 +331,28 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .bottom-nav button[aria-current]:after {background:var(--action)}
 .studio .scroll-pills {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .studio .scroll-pills .chip {flex:none;white-space:nowrap}
-.studio .quest-top {margin:0 0 14px}
 .mode-switch {display:flex;border-radius:100px;padding:3px;background:var(--sub);box-shadow:inset 0 0 0 1px var(--line)}
 .mode-switch button {height:28px;padding:0 16px;font-size:13px;font-weight:600;border-radius:100px;color:var(--muted)}
 .mode-switch button[aria-pressed=true] {color:var(--canvas);background:white}
-.studio .live-switch {display:flex;align-items:center;gap:9px;margin-bottom:10px}
-.studio .live-switch:has(.track-nav)>.chip {max-width:53%;flex-shrink:0}
-.studio .live-switch+.hero-block .cover {width:44%;max-width:clamp(108px,calc(100dvh - 692px),186px)}
-.studio .quest-top:has(+.live-switch) {margin-bottom:8px}
-.studio .quest-top+.hero-block .cover {max-width:clamp(114px,calc(100dvh - 650px),212px)}
-.studio .live-switch>.chip {white-space:nowrap;max-width:100%;min-height:32px;padding:6px 11px;gap:5px}
-.studio .track-nav {min-width:0;position:relative}
-.studio .live-switch>.chip {font-size:12px;padding-inline:8px;gap:3px}
+.studio .quest-origin {flex:none;font-size:.75rem;letter-spacing:.04em;font-weight:550;color:var(--muted)}
+.studio .quest-top {margin:0 1px 4px}
+.studio .quest-item {--art-size:46px}
+.studio .quest-item .copy strong {font-size:.9375rem}
+.studio .quest-item[aria-pressed=true] .album {outline:1px solid #ffffff8c;outline-offset:2px}
+.studio .quest-top+.hero-block .cover {max-width:clamp(114px,calc(100dvh - 666px),190px)}
+.studio .hero-block .artist,.studio .live-info,.studio .secondary {overflow-wrap:anywhere}
+.studio .live-controls {gap:12px;margin-bottom:12px}
+.studio .live-controls .chip {gap:6px;padding:6px 12px;min-height:34px;max-width:calc(100% - 92px);margin-right:auto;text-align:left}
+.studio .live-controls .chip span:first-child {min-width:0;overflow-wrap:anywhere}
+.studio .live-controls .chip span+span {white-space:nowrap;color:var(--muted);flex:none;font-size:.75rem}
+.studio .live-info small {display:block;margin-top:4px}
+.studio .live-progress {gap:9px;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.studio .live-progress .score-gauge {width:46px;height:46px}
+.studio .live-progress .score strong {font-size:13px}
+.studio .live-count {display:grid;flex:none;font-size:14px}
+.studio .live-count small {font-size:11px}
+.studio .live-progress+.hero-block .cover {width:46%;max-width:clamp(106px,calc(100dvh - 692px),180px)}
+.studio .track-nav {min-width:0;position:relative;border-left:1px solid var(--line);padding-left:11px;margin-left:2px}
 .studio .track-nav button.chip {min-width:34px;padding-inline:7px;font-size:12px}
 .studio .track-nav button {position:relative;min-width:40px;min-height:32px;padding:6px 10px}
 .studio .track-nav .priority:after {content:"";width:5px;height:5px;position:absolute;top:4px;right:5px;border-radius:50%;background:var(--action)}
@@ -356,12 +366,26 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .long-progress {height:5px;border-radius:99px;background:#ffffff1a;margin:14px 0}
 .long-progress i {display:block;position:relative;border-radius:inherit;height:100%;background:white;transition:width .55s var(--ease)}
 .long-progress .running:after {content:"";position:absolute;right:-4px;top:-2px;background:var(--action);width:9px;height:9px;border-radius:50%}
-.studio .challenge-actions {border-top:1px solid var(--line);padding-top:11px;margin-bottom:6px}
-.studio .goal-row {gap:7px;min-height:44px;font-size:14px;flex:1;text-align:left}
+.studio .challenge-actions {flex-wrap:wrap;border-top:1px solid var(--line);padding-top:11px;margin-bottom:6px}
+.studio .goal-row {gap:7px;min-width:0;min-height:44px;font-size:14px;flex:1 0 130px;text-align:left}
 .studio .goal-row .copy {overflow:hidden}
-.studio .challenge-actions .compact {flex:none;font-size:13px;margin:0}
+.studio .challenge-actions .compact {flex:none;font-size:13px;margin:0 0 0 auto}
 .studio .challenge .meters {margin:0 0 -5px}
 .studio .goal-row strong {flex:none}
+.studio .track .copy small {font-size:.75rem}
+.studio .live-info {font-variant-numeric:tabular-nums}
+.studio .challenge>button h2 {text-align:left}
+.studio .report .between {flex-wrap:wrap}
+.studio .report .between small {font-size:.75rem}
+.studio .report .between h2 {white-space:nowrap}
+.studio .live-progress .track-nav {scroll-padding-inline:10px}
+@media(max-width:380px) {
+  .studio.live .track {--art-size:38px;--item-gap:7px}
+  .studio .live-controls .chip {font-size:12px}
+  .studio .live-progress .score-gauge {width:42px;height:42px}
+  .studio .challenge>button h2 {font-size:.9375rem}
+  .studio .week .stat .center {gap:4px}
+}
 .studio .goal-row svg {margin-left:auto;color:var(--muted)}
 .studio .goal-row small {font-size:12px}
 .studio .meters {margin:4px 0 12px}
@@ -398,19 +422,20 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio-log .sheet .song {padding-block:12px;--art-size:44px}
 .studio .live-item .rec {display:inline-block;margin-right:6px;vertical-align:middle}
 .live-item .copy small {font-size:12px}
-.studio .live-header {border-bottom:1px solid var(--line);margin:14px 0;padding-bottom:12px}
-.studio .create-live {margin:0}
-.live-summary .row .copy strong {font-size:21px;margin:3px 0}
-.live-summary .score-gauge {width:68px;height:68px}
-.live-summary .score strong {font-size:18px}
-.live-summary .stats {margin:16px -6px;padding-top:16px;border-top:1px solid var(--line)}
-.live-summary .stat strong {font-size:19px}
-.studio .track {--art-size:44px;--item-gap:9px;--indent:78px}
+.studio .track {--art-size:42px;--item-gap:9px;--indent:calc(18px + var(--art-size) + 2 * var(--item-gap));font-variant-numeric:tabular-nums}
+.studio .track>small,.studio .setlist-edit>small {width:18px;flex:none;text-align:center}
+.studio .track[aria-pressed=true]>small {font-weight:700;color:white}
+.studio .track[aria-pressed=true] .album {outline:1px solid #ffffff8c;outline-offset:2px}
+.studio .setlist-edit {gap:4px;--indent:22px;font-variant-numeric:tabular-nums}
+.studio .setlist-edit button {display:grid;place-items:center;width:36px;height:38px;flex:none}
+.studio .setlist-edit button:disabled {opacity:.25}
+.studio .history-destination {font-size:1rem;text-align:left;font-weight:750;overflow-wrap:anywhere}
+.history-destination svg {display:inline;margin-left:3px;color:var(--muted)}
 .studio .track .copy strong {font-size:14px}
 .studio .track.priority {--tone:var(--action)}
 .studio .track.developing {--tone:var(--next)}
 .studio .mini-readiness {display:grid;gap:2px;text-align:right;flex:none;color:var(--tone,white)}
-.studio .mini-readiness span {display:grid;align-items:center;gap:4px;grid-template-columns:20px 48px;font-size:10px;color:var(--muted);line-height:1.15}
+.studio .mini-readiness span {white-space:nowrap;display:grid;align-items:center;gap:4px;grid-template-columns:20px 48px;font-size:10px;color:var(--muted);line-height:1.15}
 .mini-readiness i {height:3px;border-radius:8px;background:#ffffff1a}
 .mini-readiness i i {display:block;background:var(--tone,white)}
 .studio.records .card.record-stat {margin:0}

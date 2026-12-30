@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { SongMetadata } from './SongMetadata';
 import { CalendarDays, ExternalLink, Music } from 'lucide-react';
 import { planMinutes, compactTime, pastLive, setlist, type Track } from '@/lib/challenge';
-import type { QuestState } from '@/lib/quest';
+import type { LivePlan, QuestState } from '@/lib/quest';
 import type { Song } from '@/types';
 import { Heading, SongInfo } from './SongCard';
 import { SongArtwork } from './SongArtwork';
@@ -18,8 +19,8 @@ export function Ring({ value, label }: { value: number; label: string }) {
   </div>;
 }
 
-export function LiveList({ state, songs, today, select, pastOnly = false }: {
-  state: QuestState; songs: Song[]; today: number; select: (id: string) => void; pastOnly?: boolean;
+export function LiveList({ state, songs, today, select, pastOnly = false, adding }: {
+  state: QuestState; songs: Song[]; today: number; select: (id: string) => void; pastOnly?: boolean; adding?: Song;
 }) {
   return <>{(pastOnly ? [true] : [false, true]).map(past => {
     const plans = state.livePlans.filter(plan => pastLive(plan, today) === past)
@@ -30,12 +31,13 @@ export function LiveList({ state, songs, today, select, pastOnly = false }: {
         {!plans.length && <p className="empty">{past ? '過去のライブはありません' : '開催前のライブはありません'}</p>}
         {plans.map(plan => {
           const { average, tracks } = setlist(plan, songs, state);
-          const linked = state.mode === 'live' && state.activeLiveId === plan.id;
+          const linked = !adding && state.activeLiveId === plan.id;
+          const included = adding && tracks.some(t => t.id === adding.id);
           return <button key={plan.id} className="row skill live-item" onClick={() => select(plan.id)}>
             <span className="badge"><CalendarDays size={20} /></span>
             <span className="copy">
-              <strong>{linked && <i className="rec" aria-label="連携中" role="img" />}{plan.title}</strong>
-              <small>{plan.date?.replace(/-/g, '/') || '日付未定'} · {tracks.length}曲 · {compactTime(planMinutes(plan, state, tracks))}</small>
+              <strong>{linked && <i className="rec" aria-label="選択中" role="img" />}{plan.title}</strong>
+              <small>{included && '追加済み · '}{plan.date?.replace(/-/g, '/') || '日付未定'} · {tracks.length}曲 · {compactTime(planMinutes(plan, state, tracks))}</small>
             </span>
             <Ring label="全体練度" value={average} />
           </button>;
@@ -49,11 +51,19 @@ export function TrackArt({ track }: { track: Track }) {
   const { songName, artist, artworkUrl } = track.target;
   return <div className="album"><SongArtwork title={songName} artist={artist} src={artworkUrl} fallback={<Music size={20} />} /></div>;
 }
-export function LiveSongDetail({ track, state, pick, change, log, remove, linked }: {
-  track: Track; state: QuestState; pick: () => void; change: () => void; log: () => void;
-  remove?: () => void; linked: boolean;
+export function LiveForm({ plan, save }: { plan?: LivePlan; save: (title: string, date: string) => void }) {
+  const [title, setTitle] = useState(plan?.title ?? '');
+  const [date, setDate] = useState(plan?.date ?? '');
+  return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); if (title.trim()) save(title.trim(), date); }}>
+    <label>ライブ名<input placeholder="ライブ名" className="field mt-1" required value={title} onChange={e => setTitle(e.target.value)} /></label>
+    <label>開催日（任意）<input className="field mt-1" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+    <button className="action-pill" disabled={!title.trim()}>{plan ? '変更を保存' : 'ライブを作成'}</button>
+  </form>;
+}
+
+export function LiveSongDetail({ track, state, log, remove }: {
+  track: Track; state: QuestState; log: () => void; remove: () => void;
 }) {
-  const current = state.activeSongId === track.id;
   return <>
     <div className="song card">
       {track.song ? <SongInfo song={track.song} hero /> : <>
@@ -66,15 +76,9 @@ export function LiveSongDetail({ track, state, pick, change, log, remove, linked
       <div className="between"><h2>練度</h2><strong>{track.pct}%</strong></div>
       <MeterControls meters={track.meters} plan={state.challengePlansBySongId[track.id]} />
     </div>
-    <button className="action-pill" onClick={current ? log : pick}>
-      {current ? <><i className="rec" />練習を記録する</> : 'この曲にする'}
-    </button>
-    {current && <button className="secondary" onClick={change}>別の曲に変更</button>}
-    {(!current || !linked) && <button className="secondary" onClick={current ? pick : log}>
-      {current ? 'このライブに連携する' : '練習を記録する'}
-    </button>}
+    <button className="action-pill" onClick={log}><i className="rec" />練習を記録する</button>
     {track.url && /^https?:\/\//i.test(track.url) &&
       <a className="secondary" href={track.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} />曲を開く</a>}
-    {remove && <button className="secondary" onClick={remove}>セットリストから外す</button>}
+    <button className="secondary" onClick={remove}>セットリストから外す</button>
   </>;
 }

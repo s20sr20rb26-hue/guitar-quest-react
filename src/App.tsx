@@ -25,7 +25,9 @@ import { useGrowth } from '@/lib/useGrowth';
 import { catalog, toSession, resolveSong, profileItems, type PracticeDetails } from '@/lib/growth';
 import { useFriends, inviteKey, type FFPage } from '@/lib/friends';
 import { PracticeSheet, SheetHeader, WeekHistory } from '@/components/PracticeSheet';
-import { activate, dateKey, emptyMeters, forgetPractice, linkLive, latestMeters, recordPractice, setlist, songId, songShade, type SongMeters } from '@/lib/challenge';
+import { appendSong, chooseQuest, dateKey, emptyMeters, forgetPractice, latestMeters, pastLive, reconcileTracks,
+  recordPractice, removeQuest, selectLive, setlist, songId, songShade, upcomingLive, type SongMeters } from '@/lib/challenge';
+import type { PracticeActions } from '@/components/PracticeHero';
 import { dayNumber } from '@/lib/practiceWeek';
 import { LogSessionModal } from '@/components/LogSessionModal';
 import { AuthScreen } from '@/components/AuthScreen';
@@ -65,9 +67,10 @@ function App() {
   const [startAnalysis, setStartAnalysis] = useState(false);
   const [friendsPage, setFriendsPage] = useState<FFPage | null>(null);
   const [tab, setTab] = useState<AppTab>('quest');
-  const [sourceRoot, setSourceRoot] = useState<{id:RootId; key:number}>();
+  const [sourceRoot, setSourceRoot] = useState<RootId>();
+  const [questKey, setQuestKey] = useState(0);
   const [startEtudes, setStartEtudes] = useState(false);
-  const [liveStart, setLiveStart] = useState<string>();
+  const [detailSong, setDetailSong] = useState<number>();
   const [panel,setPanel]=useState<'week'|'notice'|null>(null);
   const [today,setToday]=useState(()=>dayNumber(new Date()));
   useEffect(()=>{
@@ -94,11 +97,13 @@ function App() {
         k.category==='演奏技術'?growth.stats[k.code]?.skill_level??0:
           Number(growth.ratings.some(r=>r.code===k.code && r.stage>=(k.category==='スタイル'?1:3)))]))};
   },[growth,local,SONGS]);
+  const metersBySong = state.songMetersBySongId;
+  const chooseLive = useCallback((prev: QuestState, id?: string, song?: string) =>
+    selectLive(prev, SONGS, today, id, song, metersBySong), [SONGS, today, metersBySong]);
   const [authLoading, setAuthLoading] = useState(true);
   const [authNotice, setAuthNotice] = useState('');
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [timelineThreadOpen, setTimelineThreadOpen] = useState(false);
-  const [liveDetailOpen, setLiveDetailOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [timelineRefreshToken, setTimelineRefreshToken] = useState(0);
@@ -109,19 +114,30 @@ function App() {
   const [isIosDevice, setIsIosDevice] = useState(false);
   useEffect(()=>{
     setOwner(uid??'');
-    if(uid) setState(loadState(uid));
+    const view = getAppHistoryState();
+    const liveId = view.guitarQuestView === 'live-detail' ? view.livePlanId : null;
+    const saved = uid ? loadState(uid) : null;
+    const resume = saved?.livePlans.find(p => p.id === liveId);
+    if (saved && liveId) window.history.replaceState({ ...view, guitarQuestView: undefined, livePlanId: undefined }, '');
+    if (saved) {
+      const active = saved.livePlans.find(p => p.id === saved.activeLiveId);
+      const plan = resume ?? (active && !pastLive(active, dayNumber(new Date())) ? active : undefined);
+      if (plan?.id !== saved.activeLiveId) saved.activeLiveSongId = null;
+      saved.activeLiveId = plan?.id ?? null;
+      setState(saved);
+    }
     setLegacy(Boolean(uid && legacyAvailable(uid)));
     setLogTarget(null);
     setSourceRoot(undefined);
     setStartEtudes(false);
-    setLiveStart(undefined);
+    setDetailSong(undefined);
     setStartAnalysis(false);
     const token = sessionStorage.getItem(inviteKey);
     setFriendsPage(uid && token ? { via: 'link', key_text: token } : null);
     setShowProfileEditor(false);
     setProfile(null);
     setPanel(null);
-    setTab(uid && token ? 'timeline' : 'quest');
+    setTab(uid && token ? 'timeline' : resume ? 'live' : 'quest');
     setSaveNotice('');
   },[uid]);
   useEffect(() => {
@@ -135,17 +151,26 @@ function App() {
   }, [growth, uid, owner, local.migratingSongId]);
 
   useEffect(() => {
-    if (local.mode !== 'live' || !local.activeLiveId) return;
-    const linked = local.livePlans.find(p => p.id === local.activeLiveId);
-    const tracks = linked && setlist(linked, SONGS, local).tracks;
-    if (!tracks || (tracks.length ? !tracks.some(t => t.id === local.activeSongId) : local.activeSongId !== null)) {
-      setState(prev => linkLive(prev, SONGS, today, prev.activeLiveId));
-    }
-  }, [local, SONGS, today]);
+    if (!uid || owner !== uid) return;
+    setState(prev => {
+      const synced = reconcileTracks(prev, SONGS);
+      if (tab !== 'live') return synced;
+      // Do not replace a saved selection while the shared catalog is still loading.
+      if (!growth && !failed && Number(synced.activeLiveSongId) > 99) return synced;
+      return chooseLive(synced, synced.activeLiveId ?? undefined);
+    });
+  }, [tab, local.livePlans, SONGS, chooseLive, uid, owner, growth, failed]);
 
   useEffect(() => {
     const handlePopState = () => {
       const historyState = getAppHistoryState();
+      if (historyState.guitarQuestView === 'live-detail' && typeof historyState.livePlanId === 'string'
+        && local.livePlans.some(p => p.id === historyState.livePlanId)) {
+        const id = historyState.livePlanId;
+        window.history.replaceState({ ...historyState, guitarQuestView: undefined, livePlanId: undefined }, '');
+        setState(prev => chooseLive(prev, id));
+        setTab('live');
+      }
       const historyTarget = historyState.practiceTarget;
       if (
         historyState.guitarQuestView === 'practice-log'
@@ -162,7 +187,7 @@ function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [uid]);
+  }, [uid, chooseLive, local.livePlans]);
 
   useEffect(() => {
     let mounted = true;
@@ -304,7 +329,7 @@ function App() {
         completed.add(songNo);
       }
       const recent=(prev.recentQuests??[]).filter(no=>no!==songNo);
-      if(completed.has(songNo) && prev.activeSongId===String(songNo)) recent.unshift(songNo);
+      if(completed.has(songNo) && prev.activeQuestSongId===String(songNo)) recent.unshift(songNo);
       return { ...prev, completedSongNos: [...completed], recentQuests:recent.slice(0,3) };
     });
   }, []);
@@ -317,98 +342,32 @@ function App() {
     }));
   }, []);
 
-  const selectEtude = (no?: number) => {
+  const addLivePlan = (title: string, date: string, song?: Song) => {
+    const plan = createLivePlan(title, date);
+    if (song) plan.songNos.push(song.No);
+    setState(prev => chooseLive({ ...prev, livePlans: [plan, ...prev.livePlans] }, plan.id));
+  };
+
+  const updateLivePlan = (patch: Partial<LivePlan>) => {
+    setState(prev => ({ ...prev, livePlans: prev.livePlans.map(plan =>
+      plan.id === prev.activeLiveId ? { ...plan, ...patch } : plan) }));
+  };
+
+  const leaveLive = (id: string, archive: boolean) => {
+    const archivedAt = new Date().toISOString();
     setState(prev => {
-      const id = no ? String(no) : prev.etudeSongId;
-      return { ...activate(prev, 'etude', null, id, today),
-        questQueue: (prev.questQueue ?? []).filter(n => String(n) !== id) };
+      const livePlans = archive
+        ? prev.livePlans.map(p => p.id === id ? { ...p, archivedAt } : p)
+        : prev.livePlans.filter(p => p.id !== id);
+      return chooseLive({ ...prev, livePlans });
     });
   };
-  const selectQuestLive = (liveId: string | null, song?: string) => {
-    setState(prev => linkLive(prev, SONGS, today, liveId, song));
-  };
-
-  const selectLivePlan = useCallback((id: string) => {
-    setState((prev) => {
-      const plan = prev.livePlans.find((item) => item.id === id && !item.archivedAt);
-      return plan ? { ...prev, activeLivePlanId: id } : prev;
-    });
-  }, []);
-
-  const addLivePlan = useCallback((title: string, date: string) => {
-    const livePlan = createLivePlan(title, date);
-    setState((prev) => ({
-      ...prev,
-      livePlans: [livePlan, ...prev.livePlans],
-      activeLivePlanId: livePlan.id,
-    }));
-    return livePlan.id;
-  }, []);
-
-  const updateLivePlan = useCallback((patch: Partial<LivePlan>) => {
-    setState((prev) => {
-      if (!prev.activeLivePlanId) return prev;
-      return {
-        ...prev,
-        livePlans: prev.livePlans.map((plan) =>
-          plan.id === prev.activeLivePlanId ? { ...plan, ...patch } : plan
-        ),
-      };
-    });
-  }, []);
-
-  const archiveLivePlan = useCallback((id: string) => {
-    setState((prev) => {
-      const archivedAt = new Date().toISOString();
-      const livePlans = prev.livePlans.map((plan) =>
-        plan.id === id ? { ...plan, archivedAt } : plan
-      );
-      const nextLive = livePlans.find((plan) => !plan.archivedAt && plan.id !== id);
-      return {
-        ...prev,
-        livePlans,
-        activeLivePlanId: prev.activeLivePlanId === id ? nextLive?.id ?? null : prev.activeLivePlanId,
-      };
-    });
-  }, []);
-
-  const restoreLivePlan = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      livePlans: prev.livePlans.map((plan) =>
-        plan.id === id ? { ...plan, archivedAt: undefined } : plan
-      ),
-      activeLivePlanId: id,
-    }));
-  }, []);
-
-  const deleteLivePlan = useCallback((id: string) => {
-    setState((prev) => {
-      const target = prev.livePlans.find((plan) => plan.id === id);
-      if (!target?.archivedAt) return prev;
-      return { ...prev, livePlans: prev.livePlans.filter((plan) => plan.id !== id) };
-    });
-  }, []);
-
-  const removeLiveSong = useCallback((songNo: number) => {
-    setState((prev) => {
-      if (!prev.activeLivePlanId) return prev;
-      return {
-        ...prev,
-        livePlans: prev.livePlans.map((plan) =>
-          plan.id === prev.activeLivePlanId
-            ? { ...plan, songNos: plan.songNos.filter((no) => no !== songNo) }
-            : plan
-        ),
-      };
-    });
-  }, []);
 
   const addExternalSong = useCallback((title: string, artist: string, url: string, artworkUrl?: string, album?: string) => {
     if (title.trim() && artist.trim()) void access.register(title,artist)
       .catch(()=>setSaveNotice('ライブに追加しました。曲の分析はライブラリから再試行できます'));
     setState((prev) => {
-      if (!prev.activeLivePlanId) return prev;
+      if (!prev.activeLiveId) return prev;
       const externalSong: ExternalSong = {
         id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8),
         title,
@@ -421,27 +380,13 @@ function App() {
       return {
         ...prev,
         livePlans: prev.livePlans.map((plan) =>
-          plan.id === prev.activeLivePlanId
+          plan.id === prev.activeLiveId
             ? { ...plan, externalSongs: [...plan.externalSongs, externalSong] }
             : plan
         ),
       };
     });
   }, [access]);
-
-  const removeExternalSong = useCallback((id: string) => {
-    setState((prev) => {
-      if (!prev.activeLivePlanId) return prev;
-      return {
-        ...prev,
-        livePlans: prev.livePlans.map((plan) =>
-          plan.id === prev.activeLivePlanId
-            ? { ...plan, externalSongs: plan.externalSongs.filter((song) => song.id !== id) }
-            : plan
-        ),
-      };
-    });
-  }, []);
 
   const openPracticeLog = useCallback((target: PracticeTarget) => {
     document.documentElement.style.setProperty('--sheet-origin',window.scrollY+window.innerHeight/2+'px');
@@ -565,10 +510,11 @@ function App() {
   const displayName = profile?.username || String(authSession.user.user_metadata.username || authSession.user.email?.split('@')[0] || 'ギタリスト');
   const openTab=(next:AppTab)=>{
     setTab(next);
+    if (next === 'quest') setQuestKey(key => key + 1);
     setStartAnalysis(false);
     setSourceRoot(undefined);
     setStartEtudes(false);
-    setLiveStart(undefined);
+    setDetailSong(undefined);
     setSaveNotice('');
     window.scrollTo(0,0);
   };
@@ -578,7 +524,7 @@ function App() {
       returnFromAppHistoryView('quest-sheet');
       openTab('quest');
       setStartEtudes(true);
-      setSourceRoot({id,key:Date.now()});
+      setSourceRoot(id);
     },
     correct(song,correction,meters) {
       setState(prev=>({
@@ -592,14 +538,39 @@ function App() {
   };
   const studio=tab==='quest'||tab==='courses';
   const logId = selectedLog && songId(selectedLog);
-  const taskId = today + ':' + state.activeSongId;
-  const activePlan = state.activeSongId && state.challengePlansBySongId[state.activeSongId];
+  const currentLive = state.livePlans.find(p => p.id === state.activeLiveId && !pastLive(p, today))
+    ?? upcomingLive(state.livePlans, today);
+  const liveTask = currentLive && setlist(currentLive, SONGS, state).ranked.find(t => t.pct < 80);
+  const taskId = [today, state.activeQuestSongId, currentLive?.id, liveTask?.id].join(':');
+  const activePlan = state.activeQuestSongId && state.challengePlansBySongId[state.activeQuestSongId];
   const practiced = activePlan && activePlan.completedDates.includes(dateKey(today));
   const taskRead = practiced || state.lastTaskSeen === taskId;
-  const manageLive = (id?: string) => {
+  const practice: PracticeActions = {
+    state, today,
+    onLogTrack: (target, meters) => openPracticeLog({ ...target, draftMeters: meters }),
+    onSavePlan: (id, plan) => setState(prev => ({
+      ...prev, migratingSongId: prev.migratingSongId === id ? undefined : prev.migratingSongId,
+      challengePlansBySongId: { ...prev.challengePlansBySongId, [id]: plan },
+    })),
+  };
+  const selectConcert = (id: string, song?: string) => setState(prev => chooseLive(prev, id, song));
+  const openLive = (id: string, song?: string) => {
+    selectConcert(id, song);
     openTab('live');
-    if (id) selectLivePlan(id);
-    setLiveStart(id ?? 'create');
+  };
+  const openSong = (no: number) => {
+    const entry = state.quests.find(q => q.songNo === no);
+    openTab('quest');
+    if (entry) setState(prev => chooseQuest(prev, no, entry.origin, today, metersBySong));
+    else setDetailSong(no);
+  };
+  const openAttachment = (label: string) => {
+    const plan = state.livePlans.find(p => 'ライブ · ' + p.title === label);
+    const song = SONGS.find(s => s.曲名 + ' · ' + s.アーティスト === label);
+    if (!plan && !song) return;
+    if (timelineThreadOpen) returnFromAppHistoryView('timeline-thread');
+    if (plan) openLive(plan.id);
+    else if (song) openSong(song.No);
   };
   const navItems = tabs.map(({ key, label, icon: Icon }) => (
     <button
@@ -616,14 +587,12 @@ function App() {
       <span>{label}</span>
     </button>
   ));
-  const focusedViewOpen =
-    (tab === 'timeline' && timelineThreadOpen) ||
-    (tab === 'live' && liveDetailOpen);
+  const focusedViewOpen = tab === 'timeline' && timelineThreadOpen;
 
   return (
     <LibraryContext.Provider value={tools}>
     <div className={'app-shell min-h-screen bg-canvas text-primary studio-screen' + (tab === 'quest' ? ' quest-page' : ' sub-page')}
-      style={{ '--shade': songShade(state.activeSongId) } as React.CSSProperties}>
+      style={{ '--shade': songShade(tab === 'live' ? state.activeLiveSongId : state.activeQuestSongId) } as React.CSSProperties}>
       <div className={'relative app-surface'+(selectedLog?' logging':'')}>
         <div className="studio-ambient" aria-hidden="true" />
         {!focusedViewOpen && (
@@ -637,7 +606,7 @@ function App() {
               </div>
               <nav className="desktop-nav" aria-label="メイン">{navItems}</nav>
               <div className="flex shrink-0 items-center">
-                {studio && <button className={'app-action task-bell'+(taskRead?'':' unread')} title="通知"
+                {(studio || tab === 'live') && <button className={'app-action task-bell'+(taskRead?'':' unread')} title="通知"
                   aria-label={taskRead?'通知':'通知、未読あり'} onClick={()=>{
                     setState(prev=>({...prev,lastTaskSeen:taskId}));
                     setPanel('notice');
@@ -702,6 +671,7 @@ function App() {
               key={authSession.user.id}
               graph={graph}
               onFriends={setFriendsPage}
+              onAttachment={openAttachment}
               attachments={[
                 ...state.livePlans.map(p => 'ライブ · ' + p.title),
                 ...SONGS.map(song => song.曲名 + ' · ' + song.アーティスト),
@@ -711,62 +681,54 @@ function App() {
 
           {studio && (
             <QuestHub
-              key={tab+(sourceRoot?.key ?? '')}
-              startRoot={sourceRoot?.id}
+              key={tab + questKey}
+              startRoot={sourceRoot}
               recording={Boolean(selectedLog)}
               library={tab==='courses'}
-              today={today}
+              {...practice}
               onTab={openTab}
+              startDetail={detailSong}
               onWeek={()=>setPanel('week')}
-              onQueue={no=>setState(prev=>{
-                const list=prev.questQueue??[];
-                return {...prev,questQueue:list.includes(no)?list.filter(n=>n!==no):[...list,no]};
-              })}
+              onQuest={(no, origin) => setState(prev => chooseQuest(prev, no, origin, today, metersBySong))}
+              onRemoveQuest={no => setState(prev => removeQuest(prev, no, today, metersBySong))}
+              onCreateLivePlan={(title, date, song) => { addLivePlan(title, date, song); openTab('live'); }}
+              onAddToLive={(song, id) => {
+                setState(prev => {
+                  const livePlans = prev.livePlans.map(plan =>
+                    plan.id !== id || setlist(plan, SONGS, prev).tracks.some(t => t.id === song.id)
+                      ? plan : appendSong(plan, song.No));
+                  return chooseLive({ ...prev, livePlans }, id, song.id);
+                });
+                openTab('live');
+              }}
               onExperience={entries=>setState(prev=>({...prev,experiencedSongs:entries,
                 experiencedSongNos:entries.map(e=>Number(e.songId))}))}
               growth={growth}
               manage={async(action,payload)=>{await mutate('gq_manage',{action,payload});}}
               songs={SONGS}
-              state={state}
               onToggleComplete={toggleComplete}
               onLogSession={logSession}
-              onLogTrack={(target, meters) => openPracticeLog({ ...target, draftMeters: meters })}
-              onSavePlan={(id, plan) => setState(prev => ({
-                ...prev, migratingSongId: prev.migratingSongId === id ? undefined : prev.migratingSongId,
-                challengePlansBySongId: { ...prev.challengePlansBySongId, [id]: plan },
-              }))}
-              onLive={selectQuestLive}
-              onManageLive={manageLive}
               startEtudes={startEtudes}
               startAnalysis={startAnalysis}
-              onOpenEtudes={() => { openTab('quest'); setStartEtudes(true); }}
               onSetFavoriteRoutes={setFavoriteRoutes}
-              onEtude={selectEtude}
             />
           )}
           {tab === 'live' && (
             <LiveTab
               songs={SONGS}
-              state={state}
-              today={today}
-              initial={liveStart}
-              onLink={(liveId, song) => { selectQuestLive(liveId, song); openTab('quest'); }}
-              onLogTrack={openPracticeLog}
-              onSelectLivePlan={selectLivePlan}
+              {...practice}
+              onSelect={selectConcert}
               onCreateLivePlan={addLivePlan}
               onUpdateLivePlan={updateLivePlan}
-              onArchiveLivePlan={archiveLivePlan}
-              onRestoreLivePlan={restoreLivePlan}
-              onDeleteLivePlan={deleteLivePlan}
-              onRemoveLiveSong={removeLiveSong}
+              onArchiveLivePlan={id => leaveLive(id, true)}
+              onRestoreLivePlan={() => updateLivePlan({ archivedAt: undefined })}
+              onDeleteLivePlan={id => leaveLive(id, false)}
               onAddExternalSong={addExternalSong}
-              onRemoveExternalSong={removeExternalSong}
               onLogLiveSession={logLiveSession}
-              onDetailViewChange={setLiveDetailOpen}
             />
           )}
-          {tab === 'history' && <HistoryTab state={state} onDeleteSession={deleteSession}
-            onRecord={openPracticeLog}
+          {tab === 'history' && <HistoryTab state={state} today={today} onDeleteSession={deleteSession}
+            onRecord={openPracticeLog} onOpenLive={openLive} onOpenSong={openSong} songs={SONGS}
             names={Object.fromEntries((growth?.skills??[]).map(s=>[s.code,s.name]))}
             onEdit={p=>openPracticeLog({...p,artist:p.artist??'',edit:p})}/>}
           </Suspense>
@@ -776,8 +738,14 @@ function App() {
       {panel==='week' && <WeekHistory state={state} close={()=>setPanel(null)}
         openHistory={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('history')}}/>}
       {panel==='notice' && <PracticeSheet title="通知" close={()=>setPanel(null)}>
-        <p className="card">{!state.activeSongId ? '挑戦する曲を選びましょう。' : practiced ? '今日の練習を記録しました。' : '今日の練習を記録しましょう。'}</p>
-        <button className="action-pill" onClick={()=>{returnFromAppHistoryView('quest-sheet');setPanel(null);openTab('quest')}}>クエストを見る</button>
+        <p className="card">{!state.activeQuestSongId ? '挑戦する曲を選びましょう。' : practiced ? '今日の練習を記録しました。' : '今日の練習を記録しましょう。'}</p>
+        <button className="action-pill" onClick={() => {
+          returnFromAppHistoryView('quest-sheet'); setPanel(null); openTab('quest');
+          setStartEtudes(!state.activeQuestSongId);
+        }}>{state.activeQuestSongId ? 'クエストを見る' : 'エチュードから曲を選ぶ'}</button>
+        {currentLive && liveTask && <button className="secondary" onClick={() => {
+          returnFromAppHistoryView('quest-sheet'); setPanel(null); openLive(currentLive.id, liveTask.id);
+        }}>ライブで練習する · {liveTask.target.songName}</button>}
       </PracticeSheet>}
       {saveNotice && (
         <div className="pointer-events-none fixed left-1/2 top-4 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl px-4 py-3 text-center text-sm border border-divider bg-surface text-primary" role="status">

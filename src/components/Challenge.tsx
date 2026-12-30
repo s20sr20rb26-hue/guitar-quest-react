@@ -146,7 +146,7 @@ function PlanEditor({ plan, today, meters, concert, review, save }: {
 export function Challenge({ track, plan, today, concert, save, log, next, switchTo }: {
   track: Track; plan: ChallengePlan; today: number; concert?: string;
   save: (plan: ChallengePlan) => void; log: (meters?: SongMeters) => void;
-  next?: Track; switchTo: (track: Track) => void;
+  next?: Track; switchTo?: (track: Track) => void;
 }) {
   const [sheet, setSheet] = useState<'edit' | 'review' | null>(null);
   const { startDate, endDate, targetDays, completedDates, targetMeter, memo } = plan;
@@ -181,7 +181,7 @@ export function Challenge({ track, plan, today, concert, save, log, next, switch
         <i className="rec" />
         <span className="copy">
           <strong>{targetMeter ? meterLabels[targetMeter] : '目標をたてる'}</strong>
-          {memo && <small className="truncate" title={memo}>{memo}</small>}
+          {memo && <small>{memo}</small>}
         </span>
         <ChevronRight size={15} />
       </button>
@@ -195,12 +195,12 @@ export function Challenge({ track, plan, today, concert, save, log, next, switch
       {review && <div className="card comparison">
         <div className="between"><strong>{shortDate(startDate)} 〜 {shortDate(endDate)}</strong>
           <small>{count} / {targetDays}日</small></div>
-        {memo && <p className="truncate text-sm mt-2">{memo}</p>}
+        {memo && <p className="text-sm mt-2 [overflow-wrap:anywhere]">{memo}</p>}
         <MeterControls plan={plan} meters={track.meters} review />
       </div>}
       <PlanEditor plan={plan} today={today} concert={concert} meters={track.meters} review={review}
         save={updated => { save(updated); setSheet(null); returnFromAppHistoryView('quest-sheet'); }} />
-      {review && next && <button className="secondary" onClick={() => {
+      {review && next && switchTo && <button className="secondary" onClick={() => {
         setSheet(null); returnFromAppHistoryView('quest-sheet'); switchTo(next);
       }}>次は「{next.target.songName}（{next.pct}%）」に切り替える</button>}
     </PracticeSheet>}

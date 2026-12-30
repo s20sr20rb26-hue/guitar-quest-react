@@ -1,7 +1,7 @@
 import { CalendarDays, Clock3, Guitar, Lock, Minus, Plus, Star, Target } from 'lucide-react';
 import { useState } from 'react';
 import { MeterControls } from './Challenge';
-import type { ChallengePlan, SongMeters } from '@/lib/challenge';
+import { wholeLive, type ChallengePlan, type SongMeters } from '@/lib/challenge';
 import { SheetHeader } from './PracticeSheet';
 import { SongArtwork } from '@/components/SongArtwork';
 import type { PracticeTarget } from '@/lib/quest';
@@ -36,7 +36,7 @@ function localDateValue(date: Date): string {
 
 export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, plan }: LogSessionModalProps) {
   const today = localDateValue(new Date());
-  const isLivePractice = Boolean(song.livePlanId);
+  const isLivePractice = wholeLive(song);
   const quickDurations = isLivePractice ? [30, 60, 90, 120] : [15, 30, 45, 60];
   const focusOptions = isLivePractice ? LIVE_FOCUS_OPTIONS : FOCUS_OPTIONS;
   const {edit}=song;

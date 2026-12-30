@@ -1,5 +1,5 @@
 import type { Song } from '@/types';
-import type { LivePlan, PracticeSession, PracticeTarget, QuestState } from './quest';
+import type { LivePlan, PracticeSession, PracticeTarget, QuestState, QuestOrigin } from './quest';
 import { resolveSong } from './growth.ts';
 import { dayNumber } from './practiceWeek.ts';
 
@@ -9,7 +9,6 @@ export const meterKeys = Object.keys(meterLabels) as MeterKey[];
 export type SongMeters = Record<MeterKey, number>;
 export const emptyMeters: SongMeters = { remember: 0, fingers: 0, listen: 0 };
 export type ChallengePreset = 3 | 5 | 7 | 14 | 'custom';
-export type QuestMode = 'live' | 'etude';
 
 export interface ChallengePlan {
   targetMeter: MeterKey | null;
@@ -63,8 +62,12 @@ export function readinessPct(m: SongMeters) {
 export function lowestMeter(m: SongMeters) {
   return meterKeys.reduce((a, b) => m[b] < m[a] ? b : a);
 }
-export function songId(target: Pick<PracticeTarget, 'songNo' | 'songName' | 'artist' | 'livePlanId'>) {
-  if (target.livePlanId) return null;
+type SongTarget = Pick<PracticeTarget, 'songNo' | 'songName' | 'artist' | 'livePlanId' | 'externalSongId'>;
+export function wholeLive(target: Pick<SongTarget, 'songNo' | 'livePlanId' | 'externalSongId'>) {
+  return Boolean(target.livePlanId && !target.songNo && !target.externalSongId);
+}
+export function songId(target: SongTarget) {
+  if (wholeLive(target)) return null;
   if (target.songNo) return String(target.songNo);
   // External IDs belong to a particular live. Match the same recording across setlists.
   const norm = (v: string) => v.normalize('NFKC').toLowerCase().trim();
@@ -134,6 +137,20 @@ function track(target: PracticeTarget, state: QuestState, song?: Song, url?: str
 export function songTrack(song: Song, state: QuestState) {
   return track({ songNo: song.No, songName: song.曲名, artist: song.アーティスト }, state, song);
 }
+export function setlistKey(track: Track) {
+  return track.target.externalSongId ? 'external:' + track.target.externalSongId : track.id;
+}
+// Preserve the mixed order when adding a library song after an imported recording.
+export function appendSong(plan: LivePlan, no: number) {
+  if (plan.songNos.includes(no)) return plan;
+  const keys = new Set([
+    ...(plan.trackOrder ?? []),
+    ...plan.songNos.map(String),
+    ...plan.externalSongs.map(s => 'external:' + s.id),
+    String(no),
+  ]);
+  return { ...plan, songNos: [...plan.songNos, no], trackOrder: [...keys] };
+}
 export function setlist(plan: LivePlan, songs: Song[], state: QuestState) {
   const tracks = plan.songNos.flatMap(no => {
     const song = songs.find(s => s.No === no);
@@ -144,13 +161,18 @@ export function setlist(plan: LivePlan, songs: Song[], state: QuestState) {
     tracks.push(track({ songNo: no, songName: ext.title, artist: ext.artist || '未設定',
       artworkUrl: ext.artworkUrl, externalSongId: ext.id }, state, songs.find(s => s.No === no), ext.url));
   }
+  // Keep the catalog ID as the meter key, even for an imported live track.
+  for (const t of tracks) t.target.livePlanId = plan.id;
+  if (plan.trackOrder?.length) {
+    const order = new Map(plan.trackOrder.map((key, index) => [key, index]));
+    tracks.sort((a,b) => (order.get(setlistKey(a)) ?? Infinity) - (order.get(setlistKey(b)) ?? Infinity));
+  }
   const ranked = [...tracks].sort((a, b) => a.pct - b.pct);
-  const min = ranked[0]?.pct;
   return {
     tracks, ranked,
     average: tracks.length ? Math.round(tracks.reduce((n, t) => n + t.pct, 0) / tracks.length) : 0,
     ready: tracks.filter(t => t.pct >= 80).length,
-    tone: (t: Track) => t.pct >= 80 ? 'ready' : t.pct === min ? 'priority' : 'developing',
+    tone: (t: Track) => t.pct >= 80 ? 'ready' : t === ranked[0] ? 'priority' : 'developing',
   };
 }
 export function planMinutes(plan: LivePlan, state: QuestState, tracks: Track[]) {
@@ -172,20 +194,62 @@ export function liveCountdown(plan: LivePlan, today: number) {
   const days = calendarDay(plan.date) - today;
   return days ? 'あと' + days + '日' : '本日';
 }
-export function activate(state: QuestState, mode: QuestMode, liveId: string | null, id: string | null, today: number) {
-  const updated = { ...state, mode, activeLiveId: liveId, activeSongId: id,
-    etudeSongId: mode === 'etude' ? id : state.etudeSongId, lastTaskSeen: undefined };
-  if (id && !state.challengePlansBySongId[id]) {
-    updated.challengePlansBySongId = { ...state.challengePlansBySongId,
-      [id]: defaultPlan(today, state.songMetersBySongId[id]) };
-  }
-  return updated;
+function withPlan(state: QuestState, id: string | null, today: number, meters: QuestState['songMetersBySongId']) {
+  if (!id || state.challengePlansBySongId[id]) return state;
+  return { ...state, challengePlansBySongId: { ...state.challengePlansBySongId,
+    [id]: defaultPlan(today, meters[id]) } };
 }
-export function linkLive(state: QuestState, songs: Song[], today: number, liveId: string | null, song?: string) {
-  const live = state.livePlans.find(p => p.id === liveId);
-  const list = live && setlist(live, songs, state);
-  const selected = list?.tracks.find(t => t.id === song) ?? list?.ranked[0];
-  return activate(state, 'live', live?.id ?? null, selected?.id ?? null, today);
+
+export function chooseQuest(state: QuestState, songNo: number, origin: QuestOrigin, today: number,
+  meters = state.songMetersBySongId) {
+  const id = String(songNo);
+  const quests = state.quests.some(q => q.songNo === songNo)
+    ? state.quests : [...state.quests, { songNo, origin }];
+  return withPlan({ ...state, quests, activeQuestSongId: id }, id, today, meters);
+}
+export function removeQuest(state: QuestState, songNo: number, today: number, meters = state.songMetersBySongId) {
+  const quests = state.quests.filter(q => q.songNo !== songNo);
+  const id = state.activeQuestSongId === String(songNo)
+    ? quests.length ? String(quests[0].songNo) : null : state.activeQuestSongId;
+  return withPlan({ ...state, quests, activeQuestSongId: id }, id, today, meters);
+}
+
+export function upcomingLive(plans: LivePlan[], today: number) {
+  return plans.filter(p => !pastLive(p, today))
+    .sort((a,b) => (a.date || '9999').localeCompare(b.date || '9999'))[0];
+}
+
+export function selectLive(state: QuestState, songs: Song[], today: number, liveId?: string, song?: string,
+  meters = state.songMetersBySongId) {
+  const live = state.livePlans.find(p => p.id === liveId) ?? upcomingLive(state.livePlans, today);
+  const list = live && setlist(live, songs, { ...state, songMetersBySongId: meters });
+  const preferred = song ?? (live?.id === state.activeLiveId ? state.activeLiveSongId : null);
+  const selected = list?.tracks.find(t => t.id === preferred) ?? list?.ranked[0];
+  const activeLiveId = live?.id ?? null;
+  const activeLiveSongId = selected?.id ?? null;
+  const next = state.activeLiveId === activeLiveId && state.activeLiveSongId === activeLiveSongId
+    ? state : { ...state, activeLiveId, activeLiveSongId };
+  return withPlan(next, activeLiveSongId, today, meters);
+}
+
+// External recordings can gain a catalog ID after registration. Keep their progress.
+export function reconcileTracks(state: QuestState, songs: Song[]) {
+  let next = state;
+  for (const song of songs) {
+    const ext = songId({ songNo: 0, songName: song.曲名, artist: song.アーティスト })!;
+    const plan = next.challengePlansBySongId[ext];
+    if (!plan && ext !== next.activeLiveSongId) continue;
+    if (ext === next.activeLiveSongId) next = { ...next, activeLiveSongId: song.id };
+    if (plan) {
+      const plans = { ...next.challengePlansBySongId };
+      const catalogPlan = plans[song.id];
+      plans[song.id] = catalogPlan
+        ? withRecords(catalogPlan, { ...plan.records, ...catalogPlan.records }) : plan;
+      delete plans[ext];
+      next = { ...next, challengePlansBySongId: plans };
+    }
+  }
+  return next;
 }
 
 const shades: Record<number, string> = {

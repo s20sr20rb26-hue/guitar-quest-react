@@ -1,6 +1,6 @@
 import { SongMetadata } from './SongMetadata';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleCheck, Plus, type LucideIcon } from 'lucide-react';
+import { Check, CircleCheck, Guitar, Plus, type LucideIcon } from 'lucide-react';
 import type { Song } from '@/types';
 import type { Growth } from '@/lib/growth';
 import { recommendations } from '@/lib/growth';
@@ -126,7 +126,6 @@ export function Heading({ title, action }: { title: string; action?: SectionActi
 
 export interface SongActions {
   state: QuestState;
-  etudes?: boolean;
   onQueue: (no: number) => void;
   onDetail: (song: Song) => void;
 }
@@ -141,20 +140,17 @@ export function QueueButton({
   full?: boolean;
 }) {
   const { state, onQueue } = actions;
-  const current = state.activeSongId === String(song.No) && (!actions.etudes || state.mode === 'etude');
-  const added = current || (!actions.etudes && state.questQueue?.includes(song.No)) || false;
-  const title = current ? '挑戦中' : added ? 'クエストリストから外す' : 'クエストに追加';
+  const added = state.quests.some(entry => entry.songNo === song.No);
+  const title = added ? '個人練で練習する' : 'クエストに追加';
   return (
     <button
       className={(full ? 'action-pill' : 'circle tool plus') + (added ? ' added' : '')}
       aria-label={song.曲名 + '：' + title}
       title={title}
-      aria-pressed={added}
-      disabled={current}
       onClick={() => onQueue(song.No)}
     >
       {added ? <Check size={18} /> : <Plus size={18} />}
-      {full && (added ? (current ? '挑戦中' : '追加済み') : title)}
+      {full && title}
     </button>
   );
 }
@@ -211,7 +207,8 @@ export function SongDetail({
   state,
   growth,
   onPick,
-  onChange,
+  onLive,
+  etude,
   onLog,
   onComplete,
 }: {
@@ -219,11 +216,12 @@ export function SongDetail({
   state: QuestState;
   growth: Growth | null;
   onPick: () => void;
-  onChange: () => void;
+  onLive: () => void;
+  etude: boolean;
   onLog: () => void;
   onComplete: () => void;
 }) {
-  const current = state.activeSongId === String(song.No);
+  const added = state.quests.some(q => q.songNo === song.No);
   const complete = state.completedSongNos.includes(song.No);
   const score = growth
     ? recommendations(growth, state, [song], 'ステップアップ', undefined, true, true)[0]?.score
@@ -243,19 +241,12 @@ export function SongDetail({
           ['おすすめ度', score == null ? '－' : score + '%'],
         ]}
       />
-      <button className="action-pill" onClick={current ? onLog : onPick}>
-        {current ? (
-          <>
-            <i className="rec" />
-            練習を記録する
-          </>
-        ) : (
-          'この曲にする'
-        )}
+      <button className="action-pill" onClick={onPick}>
+        {!added && <Plus size={17} />}
+        {added ? '個人練で練習する' : etude ? 'クエストに追加' : 'クエスト（個人練）に追加'}
       </button>
-      <button className="secondary" onClick={current ? onChange : onLog}>
-        {current ? '別の曲に変更' : '練習を記録する'}
-      </button>
+      <button className="secondary" onClick={onLive}><Guitar size={17} />ライブのセトリに追加</button>
+      <button className="secondary" onClick={onLog}><i className="rec" />練習を記録する</button>
       <button className="secondary" aria-pressed={complete} onClick={onComplete}>
         <CircleCheck size={18} fill={complete ? 'white' : 'none'} color={complete ? 'black' : 'white'} />
         {complete ? '習得済み' : '習得済みにする'}
