@@ -125,6 +125,7 @@ export function Heading({ title, action }: { title: string; action?: SectionActi
 }
 
 export interface SongActions {
+  chooseDestination?: boolean;
   state: QuestState;
   onQueue: (no: number) => void;
   onDetail: (song: Song) => void;
@@ -141,13 +142,14 @@ export function QueueButton({
 }) {
   const { state, onQueue } = actions;
   const added = state.quests.some(entry => entry.songNo === song.No);
-  const title = added ? '個人練で練習する' : 'クエストに追加';
+  const choose = actions.chooseDestination && !added;
+  const title = added ? 'クエストで練習する' : choose ? '追加先を選ぶ' : 'クエストに追加';
   return (
     <button
       className={(full ? 'action-pill' : 'circle tool plus') + (added ? ' added' : '')}
       aria-label={song.曲名 + '：' + title}
       title={title}
-      onClick={() => onQueue(song.No)}
+      onClick={() => choose ? actions.onDetail(song) : onQueue(song.No)}
     >
       {added ? <Check size={18} /> : <Plus size={18} />}
       {full && title}
@@ -208,7 +210,6 @@ export function SongDetail({
   growth,
   onPick,
   onLive,
-  etude,
   onLog,
   onComplete,
 }: {
@@ -217,8 +218,7 @@ export function SongDetail({
   growth: Growth | null;
   onPick: () => void;
   onLive: () => void;
-  etude: boolean;
-  onLog: () => void;
+  onLog?: () => void;
   onComplete: () => void;
 }) {
   const added = state.quests.some(q => q.songNo === song.No);
@@ -242,11 +242,11 @@ export function SongDetail({
         ]}
       />
       <button className="action-pill" onClick={onPick}>
-        {!added && <Plus size={17} />}
-        {added ? '個人練で練習する' : etude ? 'クエストに追加' : 'クエスト（個人練）に追加'}
+        {added ? <Check size={17} /> : <Plus size={17} />}
+        {added ? 'クエストで練習する' : 'クエストに追加'}
       </button>
       <button className="secondary" onClick={onLive}><Guitar size={17} />ライブのセトリに追加</button>
-      <button className="secondary" onClick={onLog}><i className="rec" />練習を記録する</button>
+      {onLog && <button className="secondary" onClick={onLog}><i className="rec" />練習を記録する</button>}
       <button className="secondary" aria-pressed={complete} onClick={onComplete}>
         <CircleCheck size={18} fill={complete ? 'white' : 'none'} color={complete ? 'black' : 'white'} />
         {complete ? '習得済み' : '習得済みにする'}

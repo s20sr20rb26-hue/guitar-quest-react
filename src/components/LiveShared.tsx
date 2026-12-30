@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SongMetadata } from './SongMetadata';
 import { CalendarDays, ExternalLink, Music } from 'lucide-react';
-import { planMinutes, compactTime, pastLive, setlist, type Track } from '@/lib/challenge';
+import { meterKeys, setlistKey, liveCountdown, planMinutes, compactTime, pastLive, setlist, type Track } from '@/lib/challenge';
 import type { LivePlan, QuestState } from '@/lib/quest';
 import type { Song } from '@/types';
 import { Heading, SongInfo } from './SongCard';
@@ -37,7 +37,8 @@ export function LiveList({ state, songs, today, select, pastOnly = false, adding
             <span className="badge"><CalendarDays size={20} /></span>
             <span className="copy">
               <strong>{linked && <i className="rec" aria-label="選択中" role="img" />}{plan.title}</strong>
-              <small>{included && '追加済み · '}{plan.date?.replace(/-/g, '/') || '日付未定'} · {tracks.length}曲 · {compactTime(planMinutes(plan, state, tracks))}</small>
+              <small>{included && '追加済み · '}{plan.date ? plan.date.replace(/-/g, '/') + ' · ' : ''}{liveCountdown(plan, today)} · {tracks.length}曲</small>
+              <small>練習 {compactTime(planMinutes(plan, state, tracks))}</small>
             </span>
             <Ring label="全体練度" value={average} />
           </button>;
@@ -51,6 +52,28 @@ export function TrackArt({ track }: { track: Track }) {
   const { songName, artist, artworkUrl } = track.target;
   return <div className="album"><SongArtwork title={songName} artist={artist} src={artworkUrl} fallback={<Music size={20} />} /></div>;
 }
+export function SetlistRows({ list, selectedId, select }: {
+  list: ReturnType<typeof setlist>;
+  selectedId?: string | null;
+  select: (songId: string) => void;
+}) {
+  return <div className="card listcard">
+    {list.tracks.map((t, i) => <button key={setlistKey(t)} className={'row skill track ' + list.tone(t)}
+      aria-pressed={selectedId ? t.id === selectedId : undefined} onClick={() => select(t.id)}>
+      <small>{String(i + 1).padStart(2, '0')}</small>
+      <TrackArt track={t} />
+      <span className="copy">
+        <strong>{t.target.songName}</strong><small>{t.target.artist}</small>
+      </span>
+      <span className="mini-readiness"><b>{t.pct}%</b>
+        {meterKeys.map((key, j) => <span key={key} aria-label={['覚え','指','聴く'][j] + ' ' + t.meters[key]}>
+          {['覚え','指','聴く'][j]}<i><i style={{ width: t.meters[key] * 20 + '%' }} /></i>
+        </span>)}
+      </span>
+    </button>)}
+  </div>;
+}
+
 export function LiveForm({ plan, save }: { plan?: LivePlan; save: (title: string, date: string) => void }) {
   const [title, setTitle] = useState(plan?.title ?? '');
   const [date, setDate] = useState(plan?.date ?? '');
@@ -61,8 +84,8 @@ export function LiveForm({ plan, save }: { plan?: LivePlan; save: (title: string
   </form>;
 }
 
-export function LiveSongDetail({ track, state, log, remove }: {
-  track: Track; state: QuestState; log: () => void; remove: () => void;
+export function LiveSongDetail({ track, state, log }: {
+  track: Track; state: QuestState; log: () => void;
 }) {
   return <>
     <div className="song card">
@@ -79,6 +102,5 @@ export function LiveSongDetail({ track, state, log, remove }: {
     <button className="action-pill" onClick={log}><i className="rec" />練習を記録する</button>
     {track.url && /^https?:\/\//i.test(track.url) &&
       <a className="secondary" href={track.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} />曲を開く</a>}
-    <button className="secondary" onClick={remove}>セットリストから外す</button>
   </>;
 }

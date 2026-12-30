@@ -133,9 +133,10 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .listcard>.music,.studio .listcard>.skill:has(>.album):not(.track) {--indent:calc(var(--art-size) + var(--item-gap))}
 .studio .listcard>.skill:has(>.badge) {--indent:calc(var(--badge-size) + var(--item-gap))}
 .studio .listcard>.skill:has(>input:first-child) {--indent:calc(21px + var(--item-gap))}
-.studio .tabs,.studio .library-search {margin-top:7px;margin-bottom:18px}
-.studio .tabs {display:flex;border-bottom:1px solid var(--line)}
-.studio .library-search {border-top:1px solid var(--line);padding-top:18px}
+.studio .tab-row,.studio .library-search {margin-top:7px;margin-bottom:18px}
+.studio .tab-row {display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.studio .tabs {display:flex;flex:1;min-width:0}
+.studio .library-search {margin-top:0}
 .studio .library-search .search {flex:1;min-width:0;margin:0}
 .studio .tabs button {flex:1;display:grid;place-items:center;min-height:46px;font-size:.9375rem;color:#aaafb2;font-weight:550}
 .studio .tabs span {display:block;position:relative;padding:12px 2px}
@@ -310,8 +311,8 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 @media (max-height:805px) {
   .studio .cover {max-width:171px;margin-bottom:11px}
   .studio .hero-block {padding-top:0;padding-bottom:16px}
-  .studio .tabs,.studio .library-search {margin:2px 0 14px}
-  .studio .library-search {padding-top:14px}
+  .studio .tab-row,.studio .library-search {margin:2px 0 14px}
+  .studio .library-search {margin-top:0}
   .studio .artist {margin-bottom:8px}
   .studio .challenge+.section {margin-block:9px 4px}
   .studio .week {padding-top:13px}
@@ -325,9 +326,8 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 
 /* One ambient layer stays mounted while changing views. */
 .app-surface .studio-ambient {opacity:.34}
-.quest-page .app-surface:has(.tabs button:first-child[aria-selected=true]) .studio-ambient {opacity:.55}
+.quest-page .app-surface .studio-ambient {opacity:.55}
 .sub-page .app-header {border-bottom:1px solid var(--line);margin-bottom:18px}
-.sub-page .library-search {padding-top:0;border-top:none;margin-top:0}
 .bottom-nav button[aria-current]:after {background:var(--action)}
 .studio .scroll-pills {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .studio .scroll-pills .chip {flex:none;white-space:nowrap}
@@ -341,17 +341,18 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .quest-item[aria-pressed=true] .album {outline:1px solid #ffffff8c;outline-offset:2px}
 .studio .quest-top+.hero-block .cover {max-width:clamp(114px,calc(100dvh - 666px),190px)}
 .studio .hero-block .artist,.studio .live-info,.studio .secondary {overflow-wrap:anywhere}
-.studio .live-controls {gap:12px;margin-bottom:12px}
-.studio .live-controls .chip {gap:6px;padding:6px 12px;min-height:34px;max-width:calc(100% - 92px);margin-right:auto;text-align:left}
+.studio .live-controls {gap:12px;margin-bottom:8px}
+.studio .live-controls .chip {gap:6px;padding:6px 12px;min-height:34px;max-width:calc(100% - 46px);margin-right:auto;text-align:left}
 .studio .live-controls .chip span:first-child {min-width:0;overflow-wrap:anywhere}
 .studio .live-controls .chip span+span {white-space:nowrap;color:var(--muted);flex:none;font-size:.75rem}
 .studio .live-info small {display:block;margin-top:4px}
-.studio .live-progress {gap:9px;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.studio .live-progress {gap:9px;margin-bottom:8px;font-variant-numeric:tabular-nums}
 .studio .live-progress .score-gauge {width:46px;height:46px}
 .studio .live-progress .score strong {font-size:13px}
 .studio .live-count {display:grid;flex:none;font-size:14px}
 .studio .live-count small {font-size:11px}
-.studio .live-progress+.hero-block .cover {width:46%;max-width:clamp(106px,calc(100dvh - 692px),180px)}
+.studio .live-progress+.hero-block {padding:2px 0 15px}
+.studio .live-progress+.hero-block .cover {width:46%;max-width:clamp(100px,calc(100dvh - 708px),180px);margin-bottom:12px}
 .studio .track-nav {min-width:0;position:relative;border-left:1px solid var(--line);padding-left:11px;margin-left:2px}
 .studio .track-nav button.chip {min-width:34px;padding-inline:7px;font-size:12px}
 .studio .track-nav button {position:relative;min-width:40px;min-height:32px;padding:6px 10px}
@@ -373,7 +374,15 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .challenge .meters {margin:0 0 -5px}
 .studio .goal-row strong {flex:none}
 .studio .track .copy small {font-size:.75rem}
-.studio .live-info {font-variant-numeric:tabular-nums}
+.studio .live-info,.studio .live-summary {font-variant-numeric:tabular-nums}
+.studio .live-header {padding-bottom:14px}
+.studio .create-live {margin:0}
+.studio .live-summary .row .copy strong {font-size:1.25rem;line-height:1.35;margin:4px 0}
+.studio .live-summary .score-gauge {width:68px;height:68px}
+.studio .live-summary .score strong {font-size:18px}
+.studio .live-summary .stats {margin:16px -6px;padding-top:16px;border-top:1px solid var(--line)}
+.studio .live-summary .stat strong {font-size:1.125rem}
+.studio .live-summary .stat .center {gap:4px}
 .studio .challenge>button h2 {text-align:left}
 .studio .report .between {flex-wrap:wrap}
 .studio .report .between small {font-size:.75rem}

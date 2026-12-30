@@ -1,28 +1,30 @@
 import { RegisterTrack } from './SongMetadata';
-import { useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Clock3, Ellipsis, ListMusic, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { Archive, ArchiveRestore, ArrowLeft, CalendarDays, ChevronDown, ChevronUp, ListMusic, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Song } from '@/types';
-import type { LivePlan } from '@/lib/quest';
-import { appendSong, setlistKey, compactTime, planMinutes, liveCountdown, meterKeys, pastLive, setlist, songId, upcomingLive, type Track } from '@/lib/challenge';
+import type { LivePlan, QuestState } from '@/lib/quest';
+import { appendSong, calendarDay, setlistKey, compactTime, planMinutes, liveCountdown, pastLive, setlist, songId, type Track } from '@/lib/challenge';
 import { resolveSong } from '@/lib/growth';
 import { returnFromAppHistoryView } from '@/lib/appHistory';
 import { searchItunesSongs, type ItunesTrack } from '@/lib/itunes';
-import { Heading, SongInfo } from './SongCard';
+import { Heading, Numbers, SongInfo } from './SongCard';
 import { PracticeSheet } from './PracticeSheet';
 import { SongArtwork } from './SongArtwork';
-import { LiveForm, LiveList, LiveSongDetail, Ring, TrackArt } from './LiveShared';
-import { PracticeHero, type PracticeActions } from './PracticeHero';
+import { LiveForm, LiveList, Ring, SetlistRows } from './LiveShared';
 
-interface LiveTabProps extends PracticeActions {
+interface LiveTabProps {
+  state: QuestState;
+  today: number;
   songs: Song[];
-  onSelect: (id: string, song?: string) => void;
+  detailId?: string;
+  onDetail: (id: string) => void;
+  onBack: () => void;
+  onPractice: (id: string, song?: string) => void;
   onCreateLivePlan: (title: string, date: string) => void;
-  onUpdateLivePlan: (patch: Partial<LivePlan>) => void;
+  onUpdateLivePlan: (id: string, patch: Partial<LivePlan>) => void;
   onArchiveLivePlan: (id: string) => void;
-  onRestoreLivePlan: (id: string) => void;
   onDeleteLivePlan: (id: string) => void;
-  onAddExternalSong: (title: string, artist: string, url: string, artworkUrl?: string, album?: string) => void;
-  onLogLiveSession: (plan: LivePlan) => void;
+  onAddExternalSong: (id: string, title: string, artist: string, url: string, artworkUrl?: string, album?: string) => void;
 }
 
 function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan; tracks: Track[] }) {
@@ -58,7 +60,7 @@ function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan
     {source === 'URL' ? <form className="grid gap-3" onSubmit={e => {
       e.preventDefault();
       if (!title.trim() || !/^https?:\/\//i.test(url.trim()) || contains(title, artist)) return;
-      props.onAddExternalSong(title.trim(), artist.trim(), url.trim());
+      props.onAddExternalSong(plan.id, title.trim(), artist.trim(), url.trim());
       setArtist(''); setTitle(''); setUrl(''); setStatus('セットリストに追加しました');
     }}>
       <input className="field" placeholder="曲名" value={title} required onChange={e => setTitle(e.target.value)} />
@@ -74,13 +76,13 @@ function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan
       </form>
       {source === '曲ライブラリ' ? <div className="card listcard">
         {!matches.length && q.trim() && <RegisterTrack query={q} key={q} added={id=>{
-          props.onUpdateLivePlan(appendSong(plan, id)); setQ('');
+          props.onUpdateLivePlan(plan.id, appendSong(plan, id)); setQ('');
           setStatus('セットリストに追加しました');
         }}/>}
         {matches.map(s => {
           const added = tracks.some(t => t.id === String(s.No));
           return <button className="music w-full" key={s.No} disabled={added}
-            onClick={() => props.onUpdateLivePlan(appendSong(plan, s.No))}>
+            onClick={() => props.onUpdateLivePlan(plan.id, appendSong(plan, s.No))}>
             <span className="song"><SongInfo song={s} /></span>
             {added ? <small>追加済み</small> : <Plus size={18} />}
           </button>;
@@ -94,7 +96,7 @@ function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan
               <strong>{t.trackName}</strong><small>{t.artistName} · {t.collectionName}</small>
             </a>
             <button disabled={added} aria-label={t.trackName + 'を追加'}
-              onClick={() => props.onAddExternalSong(t.trackName, t.artistName, t.trackViewUrl, t.artworkUrl100, t.collectionName)}>
+              onClick={() => props.onAddExternalSong(plan.id, t.trackName, t.artistName, t.trackViewUrl, t.artworkUrl100, t.collectionName)}>
               {added ? <small>追加済み</small> : <Plus size={18} />}
             </button>
           </div>;
@@ -107,34 +109,30 @@ function AddTrack({ props, plan, tracks }: { props: LiveTabProps; plan: LivePlan
 }
 
 const panels = {
-  choose: 'ライブを選ぶ', past: '過去のライブから選ぶ', create: 'ライブを作成',
-  menu: 'ライブの設定', edit: 'ライブを編集', setlist: 'セトリを編集',
-  add: 'セットリストに追加', song: '楽曲詳細', delete: 'ライブを削除',
+  create: 'ライブを作成', edit: 'ライブを編集', setlist: 'セトリを編集',
+  add: 'セットリストに追加', delete: 'ライブを削除',
 };
 
 export function LiveTab(props: LiveTabProps) {
-  const { state, songs, today, onSelect, onUpdateLivePlan } = props;
+  const { state, songs, today, onPractice, onBack } = props;
   const [panel, setPanel] = useState<keyof typeof panels | null>(null);
-  const navigation = useRef<HTMLDivElement>(null);
-  const plan = state.livePlans.find(p => p.id === state.activeLiveId) ?? upcomingLive(state.livePlans, today);
-  const list = plan && setlist(plan, songs, state);
-  const tracks = list?.tracks ?? [];
-  const selected = tracks.find(t => t.id === state.activeLiveSongId) ?? list?.ranked[0];
-  const past = plan && pastLive(plan, today);
-  const hasPast = state.livePlans.some(p => pastLive(p, today));
-  useEffect(() => {
-    const bar = navigation.current;
-    const active = bar?.querySelector<HTMLButtonElement>('[aria-pressed=true]');
-    if (bar && active) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.clientWidth) / 2;
-  }, [plan, selected?.id]);
+  const plan = state.livePlans.find(p => p.id === props.detailId);
+  if (!plan) return <div className="studio live">
+    <button className="secondary create-live" onClick={() => setPanel('create')}><Plus size={18} />ライブを作成</button>
+    <LiveList state={state} songs={songs} today={today} select={props.onDetail} />
+    {panel === 'create' && <PracticeSheet title={panels.create} close={() => setPanel(null)}>
+      <LiveForm save={props.onCreateLivePlan} />
+    </PracticeSheet>}
+  </div>;
+
+  const list = setlist(plan, songs, state);
+  const { tracks, average, ready } = list;
+  const past = pastLive(plan, today);
+  const linked = state.activeLiveId === plan.id;
+  const onUpdateLivePlan = (patch: Partial<LivePlan>) => props.onUpdateLivePlan(plan.id, patch);
   const dismiss = () => {
     setPanel(null);
     returnFromAppHistoryView('quest-sheet');
-  };
-  const select = (id: string, song?: string) => {
-    if (panel) dismiss();
-    onSelect(id, song);
-    window.scrollTo(0, 0);
   };
   const move = (index: number, offset: number) => {
     const keys = tracks.map(setlistKey);
@@ -143,7 +141,6 @@ export function LiveTab(props: LiveTabProps) {
     onUpdateLivePlan({ trackOrder: keys });
   };
   const remove = (track: Track) => {
-    if (!plan) return;
     const { externalSongId, songNo } = track.target;
     onUpdateLivePlan({
       trackOrder: tracks.filter(t => t !== track).map(setlistKey),
@@ -151,114 +148,63 @@ export function LiveTab(props: LiveTabProps) {
         : { songNos: plan.songNos.filter(n => n !== songNo) }),
     });
   };
-  const create = <button className="action-pill" onClick={() => setPanel('create')}>
-    <Plus size={18} />ライブを作成
-  </button>;
   const add = <button className="action-pill" onClick={() => setPanel('add')}>
     <Plus size={18} />セトリに曲を追加
   </button>;
 
   return <div className="studio live">
-    {plan && list ? <>
-      <div className="row live-controls">
-        <button className="chip" onClick={() => setPanel('choose')} aria-label={plan.title + ' · ' + liveCountdown(plan, today) + '、ライブを切り替える'}>
-          <span>{plan.title}</span><span>· {liveCountdown(plan, today)}</span><ChevronDown size={14}/>
-        </button>
-        <button className="circle tool" aria-label="ライブの設定" onClick={() => setPanel('menu')}><Ellipsis size={20} /></button>
-        <button className="circle tool" aria-label="ライブを作成" onClick={() => setPanel('create')}><Plus size={18} /></button>
+    <div className="row live-header">
+      <button className="circle tool" onClick={onBack} aria-label="ライブ一覧へ"><ArrowLeft size={18} /></button>
+      <h2 className="copy">{past ? '過去のライブ' : 'ライブ詳細'}</h2>
+      <button className="circle tool" aria-label="ライブを編集" onClick={() => setPanel('edit')}><Pencil size={16} /></button>
+    </div>
+    <div className="card live-summary">
+      <div className="row">
+        <div className="copy">
+          <small>{plan.date ? plan.date.replace(/-/g, '/') + ' · ' : ''}{liveCountdown(plan, today)}</small>
+          <strong>{plan.title}</strong>
+          <small>練習 {compactTime(planMinutes(plan, state, tracks))}</small>
+        </div>
+        <Ring value={average} label="全体練度" />
       </div>
-      {selected ? <>
-        <div className="row live-progress">
-          <Ring value={list.average} label="全体練度" />
-          <div className="live-count">
-            <strong>全{tracks.length}曲</strong>
-            <small>仕上がり {list.ready}曲</small>
-          </div>
-          <div className="scroll-pills track-nav" ref={navigation} role="group" aria-label="セトリの曲を選択">
-            {tracks.map((t, i) => <button key={setlistKey(t)} className={'chip ' + list.tone(t)}
-              aria-label={(i + 1) + '曲目 ' + t.target.songName + (list.tone(t) === 'priority' ? ' 最優先' : '')}
-              aria-pressed={t === selected} onClick={() => select(plan.id, t.id)}>
-              {String(i + 1).padStart(2, '0')}
-            </button>)}
-          </div>
-        </div>
-        <PracticeHero actions={props} track={selected} detail={() => setPanel('song')}
-          concert={past ? undefined : plan.date}
-          next={list.ranked.find(t => t !== selected && t.pct < 80)}
-          switchTo={t => select(plan.id, t.id)} />
-        <Heading title="セットリスト" action={{label:'曲を追加', icon:Plus, onClick:() => setPanel('add')}} />
-        <div className="card listcard">
-          {tracks.map((t, i) => <button key={setlistKey(t)} className={'row skill track ' + list.tone(t)}
-            aria-pressed={t === selected} onClick={() => select(plan.id, t.id)}>
-            <small>{String(i + 1).padStart(2, '0')}</small>
-            <TrackArt track={t} />
-            <span className="copy">
-              <strong>{t.target.songName}</strong><small>{t.target.artist}</small>
-            </span>
-            <span className="mini-readiness"><b>{t.pct}%</b>
-              {meterKeys.map((key, j) => <span key={key} aria-label={['覚え','指','聴く'][j] + ' ' + t.meters[key]}>
-                {['覚え','指','聴く'][j]}<i><i style={{ width: t.meters[key] * 20 + '%' }} /></i>
-              </span>)}
-            </span>
-          </button>)}
-        </div>
-      </> : <div className="card quest-empty">
-        <p role="status">{plan.songNos.length ? '登録した曲の読み込みを待っています' : 'セットリストに曲がありません'}</p>
-        {add}
-      </div>}
-      <button className="secondary" onClick={() => props.onLogLiveSession(plan)}><Clock3 size={17} />ライブ全体の練習を記録</button>
-    </> : <div className="card quest-empty">
-      <p>開催前のライブはありません</p>
-      {create}
-      {hasPast && <button className="secondary" onClick={() => setPanel('past')}>過去のライブから選ぶ</button>}
-    </div>}
-
+      <Numbers values={[
+        ['曲数', tracks.length], ['仕上がり', ready + '曲'],
+        ['残り日数', past || !plan.date ? '—' : calendarDay(plan.date) - today + '日', CalendarDays],
+      ]} />
+      {tracks.length ? <button className="action-pill" onClick={() => onPractice(plan.id)}>
+        このライブで練習する
+      </button> : add}
+    </div>
+    <Heading title="セットリスト" action={{ label: '曲を追加', icon: Plus, onClick: () => setPanel('add') }} />
+    {tracks.length ? <>
+      <SetlistRows list={list} selectedId={linked ? state.activeLiveSongId : null}
+        select={id => onPractice(plan.id, id)} />
+      <button className="secondary" onClick={() => setPanel('setlist')}><ListMusic size={17} />セトリを編集</button>
+    </> : <p className="card empty">{plan.songNos.length ? '登録した曲の読み込みを待っています' : 'まだ曲がありません'}</p>}
+    {plan.archivedAt ?
+      <button className="secondary" onClick={() => onUpdateLivePlan({ archivedAt: undefined })}><ArchiveRestore size={17}/>ライブを復元</button> :
+      !past && <button className="secondary" onClick={() => { props.onArchiveLivePlan(plan.id); onBack(); }}>
+        <Archive size={17}/>過去のライブに移す
+      </button>}
+    <button className="secondary" onClick={() => setPanel('delete')}><Trash2 size={17}/>ライブを削除</button>
     {panel && <PracticeSheet title={panels[panel]} close={() => setPanel(null)}>
-      {(panel === 'choose' || panel === 'past') && <>
-        <LiveList state={state} today={today} songs={songs} select={select} pastOnly={panel === 'past'} />
-        {create}
+      {panel === 'edit' && <LiveForm plan={plan} save={(title, date) => { onUpdateLivePlan({ title, date }); dismiss(); }} />}
+      {panel === 'setlist' && <>
+        {tracks.length > 0 && <div className="card listcard">
+          {tracks.map((t, i) => <div key={setlistKey(t)} className="row skill setlist-edit">
+            <small>{String(i + 1).padStart(2, '0')}</small>
+            <span className="copy"><strong>{t.target.songName}</strong><small>{t.target.artist}</small></span>
+            <button aria-label={t.target.songName + 'を上へ'} disabled={!i} onClick={() => move(i, -1)}><ChevronUp size={17}/></button>
+            <button aria-label={t.target.songName + 'を下へ'} disabled={i === tracks.length - 1} onClick={() => move(i, 1)}><ChevronDown size={17}/></button>
+            <button aria-label={t.target.songName + 'をセトリから外す'} onClick={() => remove(t)}><X size={17}/></button>
+          </div>)}
+        </div>}
+        {add}
       </>}
-      {panel === 'create' && <LiveForm save={(title, date) => {
-        dismiss();
-        props.onCreateLivePlan(title, date);
-        window.scrollTo(0, 0);
-      }} />}
-      {plan && <>
-        {panel === 'menu' && <>
-          <div className="card live-info">
-            <strong>{plan.title}</strong>
-            <small>{plan.date || '日付未定'} · {tracks.length}曲 · 練習 {compactTime(planMinutes(plan, state, tracks))}</small>
-          </div>
-          <button className="secondary" onClick={() => setPanel('edit')}><Pencil size={16}/>ライブを編集</button>
-          <button className="secondary" onClick={() => setPanel('setlist')}><ListMusic size={17}/>セトリを編集</button>
-          {plan.archivedAt ?
-            <button className="secondary" onClick={() => { props.onRestoreLivePlan(plan.id); dismiss(); }}><ArchiveRestore size={17}/>ライブを復元</button> :
-            !past && <button className="secondary" onClick={() => { props.onArchiveLivePlan(plan.id); dismiss(); }}>
-              <Archive size={17}/>過去のライブに移す
-            </button>}
-          <button className="secondary" onClick={() => setPanel('delete')}><Trash2 size={17}/>ライブを削除</button>
-        </>}
-        {panel === 'edit' && <LiveForm plan={plan} save={(title, date) => { onUpdateLivePlan({ title, date }); dismiss(); }} />}
-        {panel === 'setlist' && <>
-          {tracks.length > 0 && <div className="card listcard">
-            {tracks.map((t, i) => <div key={setlistKey(t)} className="row skill setlist-edit">
-              <small>{String(i + 1).padStart(2, '0')}</small>
-              <span className="copy"><strong>{t.target.songName}</strong><small>{t.target.artist}</small></span>
-              <button aria-label={t.target.songName + 'を上へ'} disabled={!i} onClick={() => move(i, -1)}><ChevronUp size={17}/></button>
-              <button aria-label={t.target.songName + 'を下へ'} disabled={i === tracks.length - 1} onClick={() => move(i, 1)}><ChevronDown size={17}/></button>
-              <button aria-label={t.target.songName + 'をセトリから外す'} onClick={() => remove(t)}><X size={17}/></button>
-            </div>)}
-          </div>}
-          {add}
-        </>}
-        {panel === 'add' && <AddTrack props={props} plan={plan} tracks={tracks} />}
-        {panel === 'delete' && <>
-          <p className="card live-info">「{plan.title}」を削除しますか？ 練習記録は残ります。</p>
-          <button className="action-pill" onClick={() => { props.onDeleteLivePlan(plan.id); dismiss(); }}>削除する</button>
-        </>}
-        {panel === 'song' && selected && <LiveSongDetail track={selected} state={state}
-          log={() => { setPanel(null); props.onLogTrack(selected.target); }}
-          remove={() => { remove(selected); dismiss(); }} />}
+      {panel === 'add' && <AddTrack props={props} plan={plan} tracks={tracks} />}
+      {panel === 'delete' && <>
+        <p className="card live-info">「{plan.title}」を削除しますか？ 練習記録は残ります。</p>
+        <button className="action-pill" onClick={() => { props.onDeleteLivePlan(plan.id); setPanel(null); onBack(); }}>削除する</button>
       </>}
     </PracticeSheet>}
   </div>;

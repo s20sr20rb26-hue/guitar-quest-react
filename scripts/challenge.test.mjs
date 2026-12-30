@@ -5,6 +5,7 @@ import {
   appendSong, chooseQuest, removeQuest, reconcileTracks, calendarDay, dateKey, defaultPlan, emptyMeters, forgetPractice, latestMeters, lowestMeter, selectLive,
   pastLive, readinessPct, recordPractice, revisePlan, scheduledDays, setlist, songId,
 } from '../src/lib/challenge.ts';
+import { dockPage, initialNavigation, navigate, topTabs } from '../src/lib/navigation.ts';
 import { practiceWeek } from '../src/lib/practiceWeek.ts';
 
 const today = calendarDay('2026-12-28');
@@ -167,4 +168,24 @@ test('new selections use current assessments and preserve mixed setlist order', 
   const added = appendSong(mixed, 1);
   assert.deepEqual(setlist(added, songs, state).tracks.map(t => t.target.songName), ['曲A', 'Original', '曲B']);
   assert.equal(appendSong(added, 1), added);
+});
+
+test('the five docks keep practice and discovery tabs independent', () => {
+  assert.deepEqual(topTabs.quest.map(([, label]) => label), ['ライブ', 'クエスト']);
+  assert.deepEqual(topTabs.courses.map(([, label]) => label), ['エチュード', '曲']);
+  let nav = initialNavigation;
+  assert.equal(dockPage(nav), 'practice-live');
+  assert.equal(dockPage(nav, 'courses'), 'etudes');
+  for (const dest of ['courses', 'quest', 'live', 'history', 'timeline']) {
+    nav = navigate(nav, dest);
+    assert.equal(dockPage(nav), dest);
+  }
+  assert.equal(dockPage(nav, 'quest'), 'quest');
+  assert.equal(dockPage(nav, 'courses'), 'courses');
+  nav = navigate(nav, 'etudes');
+  assert.equal(nav.dock, 'courses');
+  assert.equal(dockPage(nav, 'quest'), 'quest');
+  nav = navigate(nav, 'practice-live');
+  assert.equal(nav.dock, 'quest');
+  assert.equal(dockPage(nav, 'courses'), 'etudes');
 });

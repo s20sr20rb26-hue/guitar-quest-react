@@ -37,7 +37,7 @@ interface TimelineTabProps {
   onThreadViewChange: (open: boolean) => void;
   graph?: Friends;
   attachments: string[];
-  onAttachment: (label: string) => void;
+  onAttachment: (label: string, fromPractice: boolean) => void;
   onFriends: (page: FFPage) => void;
 }
 
@@ -272,7 +272,7 @@ export function TimelineTab({ currentUserId, refreshToken, onRefreshingChange, o
       : post.attachment;
     const canOpen = target && attachments.includes(target) &&
       (post.userId === currentUserId || !target.startsWith('ライブ · '));
-    const open = canOpen ? () => onAttachment(target) : undefined;
+    const open = canOpen ? () => onAttachment(target, post.kind === 'practice') : undefined;
     const body = post.kind === 'note' ? post.body : post.memo;
     return (
       <>
