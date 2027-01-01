@@ -50,12 +50,44 @@ function WeekXP({ growth, today }: { growth: Growth | null; today: number }) {
   return xp === null ? '－' : (xp > 0 ? '+' : '') + xp.toLocaleString('ja-JP');
 }
 
+export function WeekChart({ week, dates = false }: {
+  week: ReturnType<typeof practiceWeek>;
+  dates?: boolean;
+}) {
+  const { days, minutes } = week;
+  const max = Math.max(45, ...minutes) + 15;
+  const height = (value: number) => (value / max) * 100 + '%';
+  const labels = days.map((day, i) => {
+    const date = new Date(day * 86400000);
+    const weekday = '日月火水木金土'[date.getUTCDay()];
+    const today = i === days.length - 1;
+    const title = (today ? '今日 ' : '') + (date.getUTCMonth() + 1) + '月' + date.getUTCDate() + '日 ' + minutes[i] + '分';
+    return { day, weekday, today, title, date: date.getUTCDate() };
+  });
+  return (
+    <figure className="chart" aria-label={labels.map(l => l.title).join('、')}>
+      <div className="plot">
+        {labels.map(({ today, day, title }, i) => (
+          <div key={day} className={'bar' + (today ? ' today' : '') + (!minutes[i] ? ' no-practice' : '')}
+            style={{ height: height(minutes[i]) }} title={title} />
+        ))}
+        <div className="goal" style={{ bottom: height(30) }}><span>目標 30m</span></div>
+      </div>
+      <div className="days">
+        {labels.map(({ day, weekday, today, date }) => (
+          <span key={day} aria-current={today ? 'date' : undefined}>
+            {dates ? <>{weekday}<br />{date}</> : today ? '今日' : weekday}
+          </span>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
 export function PracticeWeek({ state, today, growth, recording, onWeek }: WeekProps) {
-  const { total, minutes, days, activeDays } = practiceWeek(state, today);
+  const week = practiceWeek(state, today);
+  const { total, minutes, days, activeDays } = week;
   const todayMin = minutes[6];
-  const maxV = Math.max(45, ...minutes) + 15;
-  const height = (min: number) => (min / maxV) * 100 + '%';
-  const labels = days.map((d, i) => (i === 6 ? '今日' : '日月火水木金土'[new Date(d * 86400000).getUTCDay()]));
   const area = useRef<HTMLDivElement>(null);
   const last = useRef<number | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -111,26 +143,7 @@ export function PracticeWeek({ state, today, growth, recording, onWeek }: WeekPr
             ['獲得XP', <WeekXP growth={growth} today={today} />, Zap],
           ]}
         />
-        <figure className="chart" aria-label={minutes.map((v, j) => labels[j] + ' ' + v + '分').join('、')}>
-          <div className="plot">
-            {minutes.map((v, j) => (
-              <div
-                className={'bar' + (j === 6 ? ' today' : '')}
-                key={j}
-                style={{ height: height(v) }}
-                title={labels[j] + ' ' + v + '分'}
-              />
-            ))}
-            <div className="goal" style={{ bottom: height(30) }}>
-              <span>目標 30m</span>
-            </div>
-          </div>
-          <div className="days">
-            {labels.map((label) => (
-              <span key={label}>{label}</span>
-            ))}
-          </div>
-        </figure>
+        <WeekChart week={week} />
       </section>
     </div>
   );

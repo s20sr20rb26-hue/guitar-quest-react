@@ -14,6 +14,7 @@ export interface PracticeSession {
   codes?: string[];
   meters?: SongMeters;
   cloud?: boolean;
+  timelineId?: string; // Only used when sharing a device-only record.
   id: string;
   date: string;
   songNo: number;

@@ -1,6 +1,6 @@
 // Run with Node 24: node scripts/test-practice-week.mjs
 import assert from 'node:assert/strict';
-import { dayNumber, practiceWeek, periodXP } from '../src/lib/practiceWeek.ts';
+import { dayNumber, practiceHistory, practiceWeek, periodXP } from '../src/lib/practiceWeek.ts';
 
 const day = new Date(2026, 2, 10, 0, 15);
 const today = dayNumber(day);
@@ -28,6 +28,27 @@ const combined = practiceWeek({ sessions: [
 assert.equal(combined.activeDays, 2);
 assert.equal(combined.total, 75);
 assert.equal(combined.minutes[6], 45);
+
+// The last visible group can have additional records beyond the preview.
+const sessions = [-8, -1, -1, -1, -1, -1, 0].map((offset, id) => ({ id, date: date(offset), durationMin: 30 }));
+const preview = practiceHistory(sessions);
+assert.equal(preview.totalMinutes, 210);
+assert.deepEqual(preview.groups.map(g => [g.day, g.minutes, g.entries.length]), [[today, 30, 1], [today - 1, 150, 4]]);
+assert.deepEqual(practiceHistory(sessions, sessions.length).groups.map(g => g.entries.length), [1, 5, 1]);
+assert.equal(sessions[0].id, 0); // No in-place sorting of shared data.
+assert.deepEqual(practiceHistory([]), { groups: [], totalMinutes: 0 });
+
+function checkReport(records, expected) {
+  const report = practiceHistory(records, records.length);
+  const weekly = practiceWeek({ sessions: records }, today);
+  assert.deepEqual([weekly.total, weekly.activeDays, report.totalMinutes, records.length], expected);
+  assert.deepEqual(weekly.minutes, weekly.days.map(day => report.groups.find(g => g.day === day)?.minutes ?? 0));
+}
+const added = [...sessions, { date: date(-6), durationMin: 45, livePlanId: 'live' }];
+checkReport(added, [225, 3, 255, 8]);
+const edited = added.map((s, i) => i === 7 ? { ...s, date: date(-7), durationMin: 10 } : s);
+checkReport(edited, [180, 2, 220, 8]);
+checkReport(edited.filter(s => s.id !== 6), [150, 1, 190, 7]);
 
 const data = {
   config: { main_xp: 100, rates: [0, 10, 40, 70, 100] },

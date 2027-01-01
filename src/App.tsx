@@ -19,7 +19,6 @@ import {
   type ExternalSong,
   type PracticeTarget,
 } from '@/lib/quest';
-import { StatsBar } from '@/components/StatsBar';
 import { QuestHub, type HubLaunch } from '@/components/QuestHub';
 import { GrowthAdmin } from '@/components/GrowthAdmin';
 import { useGrowth } from '@/lib/useGrowth';
@@ -43,6 +42,10 @@ import {
 } from '@/lib/appHistory';
 import {
   deleteProfileAvatar,
+  hidePractice,
+  practicePostId,
+  sharePractice,
+  type Visibility,
   getProfile,
   updateProfile,
   uploadProfileAvatar,
@@ -415,15 +418,19 @@ function App() {
 
   const saveSession = useCallback(
     async (durationMin: number, memo: string, rating: number, focus: string, practiceDate: string,
-      details:PracticeDetails,changes:Record<string,number>,id:string,meters?:SongMeters) => {
+      details:PracticeDetails,changes:Record<string,number>,id:string,meters?:SongMeters,visibility?:Visibility) => {
       if (!logTarget || !authSession) return;
       const target = logTarget;
       const now = target.edit?new Date(target.edit.date):new Date();
       const [year, month, day] = practiceDate.split('-').map(Number);
       const selectedDate = new Date(year, month - 1, day, now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
       const recordedAt = Number.isNaN(selectedDate.getTime()) ? now : selectedDate;
+      const ownerId = authSession.user.id;
+      const postId = target.edit && (practicePostId(target.edit) ?? (visibility === 'ff' ? crypto.randomUUID() : undefined));
+      if (postId && visibility === 'private') await hidePractice(ownerId, postId);
       const session: PracticeSession = {
         ...details,
+        ...(!target.edit?.cloud && postId ? { timelineId: postId } : {}),
         meters,
         id,
         date: recordedAt.toISOString(),
@@ -438,10 +445,10 @@ function App() {
         rating,
         focus,
       };
-      if(growth && (!target.edit || target.edit.cloud)){
+      let notice = 'この端末に非公開で保存しました';
+      if (growth && (!target.edit || target.edit.cloud)) {
         const updated=await mutate('gq_log',{entry:session,stages:changes,editing:Boolean(target.edit)});
         setState(prev => recordPractice(prev, { ...target, songNo: session.songNo }, session, meters));
-        closePracticeLog();
         const changesText=(updated?.skills??[]).flatMap(k=>{
           const after=updated?.stats[k.code], before=growth.stats[k.code];
           if(!Object.hasOwnProperty.call(changes,k.code)) return [];
@@ -449,38 +456,55 @@ function App() {
           const level=after?.skill_level??0, old=before?.skill_level??0;
           return xp>0||level>old?[k.name+(level>old?'  Lv.'+old+' → Lv.'+level:'')+(xp>0?'  +'+xp+' XP':'')]:[];
         });
-        setSaveNotice(!updated ? '保存済み。集計を再読み込みしてください' :
-          ['練習記録を非公開で保存しました', ...changesText].join(' · '));
-        return;
+        notice = !updated ? '保存済み。集計を再読み込みしてください' :
+          ['練習記録を非公開で保存しました', ...changesText].join(' · ');
+      } else {
+        if (target.edit?.cloud) throw new Error('再接続してください');
+        setState(prev => ({
+          ...recordPractice(prev, { ...target, songNo: session.songNo }, session, meters),
+          sessions: [session, ...prev.sessions.filter(p => p.id !== id)],
+        }));
       }
-      if (target.edit?.cloud) throw new Error('再接続してください');
-      setState(prev => ({
-        ...recordPractice(prev, { ...target, songNo: session.songNo }, session, meters),
-        sessions: [session, ...prev.sessions.filter(p => p.id !== id)],
-      }));
+      if (postId && visibility === 'ff') {
+        try {
+          await sharePractice(ownerId, postId, session);
+          notice = '練習記録を保存し、FF内に共有しました';
+        } catch {
+          notice = '練習記録は保存済みです。FF内の投稿を更新できませんでした。編集画面で再試行してください';
+        }
+      }
       closePracticeLog();
-      setSaveNotice('この端末に非公開で保存しました');
+      setSaveNotice(notice);
     },
     [authSession, closePracticeLog, logTarget, growth, mutate, SONGS]
   );
 
-  const deleteSession = useCallback((id: string) => {
-    const entry = state.sessions.find(row => row.id === id);
-    if (!entry) return;
-    function remove() {
-      setState(prev => {
-        const next = forgetPractice(prev, id);
-        const saved = { ...next.songMetersBySongId };
-        const key = entry?.meters && songId({ ...entry, artist: entry.artist ?? '' });
-        if (key) delete saved[key];
-        return { ...next, sessions: prev.sessions.filter(s => s.id !== id),
-          songMetersBySongId: latestMeters(saved, state.sessions.filter(s => s.id !== id)) };
-      });
+  const deleteSession = async (entry: PracticeSession, linked: Visibility | null) => {
+    if (!authSession) throw new Error('再接続してください');
+    const { id } = entry;
+    const postId = linked && practicePostId(entry);
+    // Hide the post before removing the log, but keep its comments until removal succeeds.
+    if (postId && linked === 'ff') await hidePractice(authSession.user.id, postId);
+    if (entry.cloud) await mutate('gq_remove', { sid: id });
+    setState(prev => {
+      const next = forgetPractice(prev, id);
+      const saved = { ...next.songMetersBySongId };
+      const key = entry.meters && songId({ ...entry, artist: entry.artist ?? '' });
+      if (key) delete saved[key];
+      return { ...next, sessions: prev.sessions.filter(s => s.id !== id),
+        songMetersBySongId: latestMeters(saved, state.sessions.filter(s => s.id !== id)) };
+    });
+    let notice = '練習記録を削除しました';
+    if (postId) {
+      try {
+        await hidePractice(authSession.user.id, postId, true);
+      } catch {
+        notice = '記録は削除しました。関連する投稿は非公開で残っています';
+      }
     }
-    if (entry.cloud) {
-      void mutate('gq_remove',{sid:id}).then(remove).catch(() => setSaveNotice('削除に失敗しました'));
-    } else remove();
-  }, [state.sessions, mutate]);
+    closePracticeLog();
+    setSaveNotice(notice);
+  };
 
   const tabs: { key: AppTab; label: string; icon: typeof Flag }[] = [
     { key: 'timeline', label: 'タイムライン', icon: House },
@@ -683,14 +707,6 @@ function App() {
           {failed && (studio || tab==='history') && <div className="growth mx-auto mb-3 max-w-xl flex items-center gap-2 text-sm text-secondary" role="status">スキル情報を取得できませんでした。
             <button className="g-control" onClick={()=>void reload()}>再試行</button></div>}
           <Suspense fallback={<p className="empty" role="status">読み込み中…</p>}>
-          {tab === 'history' && (
-            <div className="mb-4 sm:mb-5">
-              <StatsBar songs={SONGS} state={state} growth={growth} onAnalysis={() => {
-                openTab('etudes', { startAnalysis: true });
-              }} />
-            </div>
-          )}
-
           {tab === 'timeline' && (
             <TimelineTab
               currentUserId={authSession.user.id}
@@ -775,10 +791,9 @@ function App() {
               onAddExternalSong={addExternalSong}
             />
           )}
-          {tab === 'history' && <HistoryTab state={state} today={today} onDeleteSession={deleteSession}
-            onRecord={openPracticeLog} onOpenLive={openLive} onOpenSong={openSong} songs={SONGS}
-            names={Object.fromEntries((growth?.skills??[]).map(s=>[s.code,s.name]))}
-            onEdit={p=>openPracticeLog({...p,artist:p.artist??'',edit:p})}/>}
+          {tab === 'history' && <HistoryTab state={state} today={today} songs={SONGS} growth={growth}
+            onRecord={openPracticeLog} onAnalysis={() => openTab('etudes', { startAnalysis: true })}
+            onEdit={p => openPracticeLog({ ...p, artist: p.artist ?? '', edit: p })} />}
           </Suspense>
         </main>
       </div>
@@ -879,7 +894,7 @@ function App() {
         <nav className="bottom-nav" aria-label="メイン">{navItems}</nav>
       )}
 
-      {selectedLog && <LogSessionModal growth={growth} song={selectedLog}
+      {selectedLog && <LogSessionModal growth={growth} song={selectedLog} owner={authSession.user.id} onDelete={deleteSession}
         initialMeters={selectedLog.edit ? selectedLog.edit.meters ?? emptyMeters :
           selectedLog.draftMeters ?? (logId ? state.songMetersBySongId[logId] : undefined) ?? emptyMeters}
         plan={logId ? state.challengePlansBySongId[logId] : undefined} onClose={closePracticeLog} onSave={saveSession} />}

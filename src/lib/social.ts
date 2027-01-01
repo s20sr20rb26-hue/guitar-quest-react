@@ -1,4 +1,5 @@
-import { supabase } from '@/lib/supabase';
+import { supabase, withTimeout } from '@/lib/supabase';
+import type { PracticeSession } from './quest';
 
 export interface Profile {
   id: string;
@@ -240,6 +241,34 @@ export async function fetchTimeline(currentUserId: string): Promise<TimelinePost
       comments: commentsByPost.get(row.id) ?? [],
     };
   });
+}
+
+// A practice log stays owner-only. Only its explicitly shared summary goes to the timeline.
+export function practicePostId(entry: PracticeSession) {
+  return entry.cloud ? entry.id : entry.timelineId;
+}
+
+export async function practiceVisibility(owner: string, id: string): Promise<Visibility | null> {
+  const { data, error } = await withTimeout(supabase.from('practice_posts').select('visibility')
+    .eq('user_id', owner).eq('id', id).neq('focus', TIMELINE_NOTE_FOCUS).maybeSingle());
+  if (error) throw error;
+  return data ? (data.visibility === 'ff' ? 'ff' : 'private') : null;
+}
+
+export async function sharePractice(owner: string, id: string, entry: PracticeSession) {
+  const { error } = await withTimeout(supabase.from('practice_posts').upsert({
+    id, user_id: owner, visibility: 'ff', song_name: entry.songName, artist: entry.artist ?? '',
+    artwork_url: entry.artworkUrl || null, duration_min: entry.durationMin, memo: entry.memo,
+    focus: entry.focus ?? '', rating: entry.rating, practiced_at: entry.date,
+  }, { onConflict: 'id' }));
+  if (error) throw error;
+}
+
+export async function hidePractice(owner: string, id: string, remove = false) {
+  const posts = supabase.from('practice_posts');
+  const query = remove ? posts.delete() : posts.update({ visibility: 'private' });
+  const { error } = await withTimeout(query.eq('user_id', owner).eq('id', id).neq('focus', TIMELINE_NOTE_FOCUS));
+  if (error) throw error;
 }
 
 export async function createTimelineNote(userId: string, body: string, visibility: Visibility, attachment: string): Promise<void> {

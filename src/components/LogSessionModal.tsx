@@ -1,20 +1,23 @@
-import { CalendarDays, Clock3, Guitar, Lock, Minus, Plus, Star, Target } from 'lucide-react';
-import { useState } from 'react';
+import { CalendarDays, Clock3, Guitar, Lock, Minus, Plus, Star, Target, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { MeterControls } from './Challenge';
 import { wholeLive, type ChallengePlan, type SongMeters } from '@/lib/challenge';
 import { SheetHeader } from './PracticeSheet';
 import { SongArtwork } from '@/components/SongArtwork';
-import type { PracticeTarget } from '@/lib/quest';
+import type { PracticeSession, PracticeTarget } from '@/lib/quest';
+import { practicePostId, practiceVisibility, type Visibility } from '@/lib/social';
 import { stages, type Growth, type PracticeDetails } from '@/lib/growth';
 
 interface LogSessionModalProps {
   song: PracticeTarget;
+  owner: string;
+  onDelete: (entry: PracticeSession, linked: Visibility | null) => Promise<void>;
   initialMeters: SongMeters;
   plan?: ChallengePlan;
   onClose: () => void;
   growth: Growth | null;
   onSave: (durationMin: number, memo: string, rating: number, focus: string, practiceDate: string,
-    details:PracticeDetails, changes:Record<string,number>, id:string, meters?: SongMeters) => Promise<void>;
+    details:PracticeDetails, changes:Record<string,number>, id:string, meters?: SongMeters, visibility?: Visibility) => Promise<void>;
 }
 
 const FOCUS_OPTIONS = ['通し練習', '苦手部分', 'リフ', 'コード', 'ソロ', 'テンポ'];
@@ -34,12 +37,30 @@ function localDateValue(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, plan }: LogSessionModalProps) {
+export function LogSessionModal({ song, owner, onDelete, onClose, onSave, growth, initialMeters, plan }: LogSessionModalProps) {
   const today = localDateValue(new Date());
   const isLivePractice = wholeLive(song);
   const quickDurations = isLivePractice ? [30, 60, 90, 120] : [15, 30, 45, 60];
   const focusOptions = isLivePractice ? LIVE_FOCUS_OPTIONS : FOCUS_OPTIONS;
-  const {edit}=song;
+  const { edit } = song;
+  const postId = edit && practicePostId(edit);
+  const confirmDelete = useRef<HTMLDialogElement>(null);
+  const [visibility, setVisibility] = useState<Visibility>('private');
+  const [original, setOriginal] = useState<Visibility | null | 'loading' | 'failed'>(postId ? 'loading' : null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!postId) return;
+    let active = true;
+    practiceVisibility(owner, postId).then(scope => {
+      if (active) {
+        setOriginal(scope);
+        setVisibility(scope ?? 'private');
+      }
+    }).catch(() => { if (active) setOriginal('failed'); });
+    return () => { active = false; };
+  }, [owner, postId, retry]);
+  const scopeReady = original !== 'loading' && original !== 'failed';
+  const title = edit ? '練習記録を編集' : isLivePractice ? 'ライブ練習を記録' : '練習を記録';
   const [meters, setMeters] = useState(initialMeters);
   const [metersChanged, setMetersChanged] = useState(false);
   const [id]=useState(()=>edit?.id??crypto.randomUUID());
@@ -63,7 +84,7 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
   const skills=(growth?.skills??[]).filter(k=>links.some(l=>l.code===k.code)).sort((a,b)=>priority(a.code)-priority(b.code));
   const previous=(code:string)=>growth?.ratings.find(r=>r.code===code && r.song_id===song.songNo)?.stage??0;
   const save=async(skip=false)=>{
-    if(busy) return;
+    if (busy || !scopeReady) return;
     const diff=Object.fromEntries(Object.entries(changes).filter(([code,v])=>!skip && previous(code)!==v));
     if(Object.entries(diff).some(([code,v])=>v<previous(code)) && !window.confirm('前回より低い評価に変更しますか？')) return;
     setBusy(true);
@@ -71,9 +92,22 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
     try {
       // Editing only the memo on a pre-meter log must not record three zeroes.
       const measured = !isLivePractice && (!edit || edit.meters || metersChanged);
-      await onSave(duration,memo.trim(),rating,focus,practiceDate,{section,part,codes},diff,id,measured ? meters : undefined);
+      await onSave(duration,memo.trim(),rating,focus,practiceDate,{section,part,codes},diff,id,measured ? meters : undefined,
+        visibility === 'ff' || original === 'ff' ? visibility : undefined);
     } catch {
       setError('保存できませんでした。接続を確認して再試行してください。');
+    } finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (busy || !edit || !scopeReady) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onDelete(edit, original);
+    } catch {
+      confirmDelete.current?.close();
+      setError('削除できませんでした。接続を確認して再試行してください。');
     } finally { setBusy(false); }
   };
 
@@ -82,7 +116,7 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
   };
 
   return (
-    <div className="studio studio-log form-overlay fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label="練習を記録">
+    <div className="studio studio-log form-overlay fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/60" onClick={busy?undefined:onClose} />
       <form
         onSubmit={(event) => {
@@ -91,8 +125,9 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
         }}
         className="sheet relative"
       >
-        <SheetHeader title={isLivePractice ? 'ライブ練習を記録' : '練習を記録'} close={onClose} disabled={busy}
-          actions={<small className="private-label"><Lock size={13}/>非公開</small>} />
+        <SheetHeader title={title} close={onClose} disabled={busy}
+          actions={scopeReady && <small className="private-label">{visibility === 'ff' ?
+            <><Users size={13}/>FF内</> : <><Lock size={13}/>非公開</>}</small>} />
         <div className="space-y-5">
           <div className="song card">
             <div className="album">
@@ -221,17 +256,50 @@ export function LogSessionModal({ song, onClose, onSave, growth, initialMeters, 
             )}</div>}
           </details>}
           </details>
+          {edit && <>
+            <section className="record-scope">
+              <h3>公開範囲</h3>
+              {scopeReady ?
+                <>
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="公開範囲">
+                    <button type="button" className="chip" aria-pressed={visibility === 'private'}
+                      onClick={() => setVisibility('private')}><Lock size={15}/>非公開</button>
+                    <button type="button" className="chip" aria-pressed={visibility === 'ff'}
+                      onClick={() => setVisibility('ff')}><Users size={15}/>FF内</button>
+                  </div>
+                  {visibility === 'ff' && <small>保存すると、曲名・アーティスト・練習日時・時間・内容・手応え・メモを相互フォローの人に共有します。</small>}
+                </> : original === 'loading' ? <small role="status">確認中…</small> :
+                <button type="button" className="secondary" onClick={() => {
+                  setOriginal('loading');
+                  setRetry(n => n + 1);
+                }}>公開範囲の取得を再試行</button>}
+            </section>
+            <button type="button" className="delete-entry" disabled={busy || !scopeReady}
+              onClick={() => confirmDelete.current?.showModal()}>この記録を削除</button>
+          </>}
           </>}
         </div>
 
         <footer className="sheet-footer">
           {error && <p role="alert" className="mb-2 font-bold">{error}</p>}
           {review && <button type="button" disabled={busy} onClick={()=>void save(true)} className="secondary mb-2">今回はスキップして記録</button>}
-          <button type="submit" disabled={busy} className="action-pill">
+          <button type="submit" disabled={busy || !scopeReady} className="action-pill">
             {busy?'保存中…':edit?'変更を保存':review?'評価を更新して記録':formatPracticeDuration(duration)+'を記録する'}
           </button>
         </footer>
       </form>
+      {edit && <dialog ref={confirmDelete} className="card confirm-delete" aria-labelledby="delete-title"
+        aria-describedby="delete-detail" onCancel={e => { if (busy) e.preventDefault(); }}>
+        <h2 id="delete-title">練習記録を削除しますか？</h2>
+        <p id="delete-detail">{localDateValue(new Date(edit.date))}「{edit.songName}」の記録を削除します。
+          {original && '関連する投稿も削除されます。'}この操作は取り消せません。</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy} className="secondary" onClick={() => confirmDelete.current?.close()}>キャンセル</button>
+          <button type="button" disabled={busy} className="action-pill" onClick={() => void remove()}>
+            {busy ? '削除中…' : '削除する'}
+          </button>
+        </div>
+      </dialog>}
     </div>
   );
 }

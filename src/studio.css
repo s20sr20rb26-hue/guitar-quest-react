@@ -190,8 +190,9 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .chart {padding:12px 0 0 3.875rem;position:relative}
 .studio .plot, .studio .days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:relative}
 .studio .plot {height:100px;align-items:end;background:linear-gradient(transparent calc(100% - 1px),var(--line) 0)}
-.studio .bar {justify-self:center;background:#dfdfe3;width:52%;max-width:22px;border-radius:5px 5px 1px 1px}
-.studio .today {background:var(--action);min-height:3px}
+.studio .bar {justify-self:center;min-height:3px;background:#dfdfe3;width:52%;max-width:22px;border-radius:5px 5px 1px 1px}
+.studio .bar.today {background:var(--action)}
+.studio .bar.no-practice {background:var(--line);min-height:2px}
 .studio .goal {position:absolute;left:0;right:0;height:0;bottom:0;pointer-events:none}
 .studio .goal:before {content:"";position:absolute;inset:0 0 auto;border-top:1px dashed #82828e}
 .studio .goal span {display:block;position:absolute;right:calc(100% + 5px);top:0;transform:translateY(-50%);white-space:nowrap;color:var(--soft);font-weight:500;background:var(--sub);padding:2px 4px;border-radius:5px;font-size:.6875rem}
@@ -463,8 +464,6 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .setlist-edit {gap:4px;--indent:22px;font-variant-numeric:tabular-nums}
 .studio .setlist-edit button {display:grid;place-items:center;width:36px;height:38px;flex:none}
 .studio .setlist-edit button:disabled {opacity:.25}
-.studio .history-destination {font-size:1rem;text-align:left;font-weight:750;overflow-wrap:anywhere}
-.history-destination svg {display:inline;margin-left:3px;color:var(--muted)}
 .studio .track .copy strong {font-size:14px}
 .studio .track.priority {--tone:var(--action)}
 .studio .track.developing {--tone:var(--next)}
@@ -472,17 +471,33 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .mini-readiness span {white-space:nowrap;display:grid;align-items:center;gap:4px;grid-template-columns:20px 48px;font-size:10px;color:var(--muted);line-height:1.15}
 .mini-readiness i {height:3px;border-radius:8px;background:#ffffff1a}
 .mini-readiness i i {display:block;background:var(--tone,white)}
-.studio.records .card.record-stat {margin:0}
-.studio.records .record-stat {min-height:82px;padding:14px 16px}
-.studio.records .record-stat[aria-expanded=true] {background:var(--sub)}
-.records .report .stats {margin-inline:-9px}
-.studio.records .report .stat strong {font-size:clamp(13px,3.7vw,18px);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
-.studio.records .record-stat div:last-child {white-space:nowrap}
-.studio.records .record-stat div:last-child span:last-child {color:var(--soft)}
-.studio .report .stat {container-type:inline-size}
-@container (max-width:110px) {
-  .studio.records .report .stat strong {font-size:min(14px,14cqw)}
-}
+.records .practice-history>.section {margin:0 2px 12px}
+.records .practice-history h2 small {margin-left:4px;font-weight:500}
+.records .history-day+.history-day {margin-top:15px}
+.records .history-day>.between {margin:0 3px 7px}
+.records .history-day h3 {font-size:.8125rem;line-height:1.5;color:var(--soft);font-weight:600}
+.records .history-day small {font-size:.75rem}
+.records .history-entry {--art-size:42px;--item-gap:10px;padding-block:10px}
+.records .history-entry .copy strong {font-size:clamp(.875rem,3.85vw,1rem);line-height:1.4}
+.records .history-entry .copy small {white-space:nowrap}
+.records .history-entry b {font-weight:620;font-size:.9375rem;white-space:nowrap}
+.records .history-expand {justify-content:center;width:100%;min-height:44px;font-size:.8125rem;color:var(--soft)}
+.records .history-empty {text-align:center}
+.records .history-empty p {color:var(--soft);font-size:.875rem;margin:4px 0 16px}
+.records .report {margin-top:20px}
+.records .report .stat {container-type:inline-size}
+.studio.records .report .stat strong {font-size:clamp(.8125rem,17cqw,1.1875rem);letter-spacing:-.025em;white-space:nowrap}
+.records .report .days {line-height:1.5}
+.records .analysis-link .copy {container-type:inline-size}
+.records .analysis-link .copy small {white-space:nowrap;font-size:clamp(10px,5.35cqw,13px)}
+.studio-log .record-scope {display:grid;gap:10px}
+.studio-log .record-scope h3 {font-size:.9375rem;font-weight:650}
+.studio-log .delete-entry {width:100%;min-height:44px;color:var(--soft);font-weight:550;font-size:.875rem}
+.studio-log .confirm-delete {width:min(352px,calc(100% - 36px));margin:auto;color:white}
+.studio-log .confirm-delete::backdrop {background:#000b}
+.studio-log .confirm-delete p {margin:10px 0 18px;line-height:1.6;color:var(--soft);font-size:.875rem;overflow-wrap:anywhere}
+.studio-log .confirm-delete button {margin:0;font-size:.875rem;padding-inline:4px}
+.studio-log .confirm-delete .action-pill {background:var(--action);color:var(--bg)}
 .studio .bar,.studio .goal {transition:height .65s var(--ease),bottom .65s var(--ease)}
 .studio .filters {flex-wrap:nowrap;justify-content:start;overflow-x:auto;scrollbar-width:none}
 .studio .filters .chip {flex-shrink:0}
@@ -543,9 +558,6 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .analysis-link {width:100%;padding-block:14px}
 .studio .analysis-link small {font-size:clamp(11px,3vw,13px)}
 .studio .analysis-link>svg {flex:none;color:var(--muted)}
-.saved-meters {display:flex;align-items:center;gap:9px;color:var(--soft);margin-top:10px;font-size:12px;white-space:nowrap}
-.saved-memo {white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
-.studio .saved-meters span {white-space:nowrap}
 @media(max-width:389px){
   .app-toolbar:has(.ff-link) .app-name {font-size:16px}
   .app-toolbar:has(.ff-link) .app-action {width:38px}

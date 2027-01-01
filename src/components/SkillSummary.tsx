@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   AudioLines,
@@ -26,12 +26,18 @@ export function SkillPreview({ growth, state, open }: { growth: Growth; state: Q
   const levels = Object.values(estimate(growth,state,catalog(growth,state.songCorrections)).estimatedAxisLevels);
   const best = levels.indexOf(Math.max(...levels));
   const low = levels.indexOf(Math.min(...levels));
-  return <button className="card row analysis-link" onClick={open}>
+  return <SkillAnalysisLink open={open}>
+    {levels[best] ? <>強み {axes[best]} · <span className="next">次へ {best === low ? '基礎' : axes[low]}</span></>
+      : '経験曲を登録して弱点を見る'}
+  </SkillAnalysisLink>;
+}
+
+export function SkillAnalysisLink({ open, children }: { open: () => void; children: ReactNode }) {
+  return <button className="card row analysis-link" onClick={open} aria-haspopup="dialog">
     <span className="badge"><RadarIcon size={20}/></span>
     <span className="copy">
       <strong>スキル分析 <span className="beta">β</span></strong>
-      <small>{levels[best] ? <>強み {axes[best]} · <span className="next">次へ {best === low ? '基礎' : axes[low]}</span></>
-        : '経験曲を登録して弱点を見る'}</small>
+      <small>{children}</small>
     </span>
     <ChevronRight size={17}/>
   </button>;

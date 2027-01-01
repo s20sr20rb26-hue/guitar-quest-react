@@ -22,6 +22,24 @@ export function practiceWeek(state: QuestState, today: number) {
   };
 }
 
+// Count all sessions for a date, even when the five-entry preview ends mid-day.
+export function practiceHistory(sessions: QuestState['sessions'], limit = 5) {
+  const groups = new Map<number, { day: number; minutes: number; entries: QuestState['sessions'] }>();
+  let totalMinutes = 0;
+  const sorted = [...sessions].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  sorted.forEach((entry, index) => {
+    totalMinutes += entry.durationMin;
+    const day = dayNumber(entry.date);
+    if (!groups.has(day) && index < limit) groups.set(day, { day, minutes: 0, entries: [] });
+    const group = groups.get(day);
+    if (group) {
+      group.minutes += entry.durationMin;
+      if (index < limit) group.entries.push(entry);
+    }
+  });
+  return { groups: [...groups.values()], totalMinutes };
+}
+
 export interface Assessment {
   song_id: number;
   code: string;
