@@ -1,6 +1,6 @@
 import { LibraryContext, libraryAccess, type LibraryActions } from '@/lib/songLibrary';
 import { experienceEntries } from '@/lib/ability';
-import { dockPage, initialNavigation, navigate, topTabs, type Page } from '@/lib/navigation';
+import { dockPage, initialNavigation, navigate, practiceTabs, type Page } from '@/lib/navigation';
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react';
 import { Bell, Download, Flag, Guitar, History, House, Music, MoreVertical, RefreshCw, Settings2, Share2, Users, Volume2 } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
@@ -485,7 +485,7 @@ function App() {
   const tabs: { key: AppTab; label: string; icon: typeof Flag }[] = [
     { key: 'timeline', label: 'タイムライン', icon: House },
     { key: 'quest', label: '練習', icon: Flag },
-    { key: 'courses', label: '曲探し', icon: Music },
+    { key: 'courses', label: 'エチュード', icon: Music },
     { key: 'live', label: 'ライブ', icon: Guitar },
     { key: 'history', label: '記録', icon: History },
   ];
@@ -551,8 +551,7 @@ function App() {
       }));
     },
   };
-  const tabsForDock = tab === 'quest' || tab === 'courses' ? topTabs[tab] : null;
-  const studio = Boolean(tabsForDock);
+  const studio = tab === 'quest' || tab === 'courses';
   const showAdmin = tab === 'courses' && admin && growth?.admin;
   const logId = selectedLog && songId(selectedLog);
   const currentLive = state.livePlans.find(p => p.id === state.activeLiveId && !pastLive(p, today))
@@ -586,7 +585,7 @@ function App() {
     if (entry) {
       setState(prev => chooseQuest(prev, no, entry.origin, today, metersBySong));
       openTab('quest');
-    } else openTab('courses', { startDetail: no });
+    } else openTab('etudes', { startDetail: no });
   };
   const openAttachment = (label: string, fromPractice: boolean) => {
     const plan = state.livePlans.find(p => 'ライブ · ' + p.title === label);
@@ -617,7 +616,7 @@ function App() {
 
   return (
     <LibraryContext.Provider value={tools}>
-    <div className={'app-shell min-h-screen bg-canvas text-primary studio-screen' + (tab === 'quest' ? ' quest-page' : tab === 'courses' ? ' music-page' : ' sub-page')}
+    <div className={'app-shell min-h-screen bg-canvas text-primary studio-screen' + (tab === 'quest' ? ' quest-page' : tab === 'courses' ? ' sub-page music-page' : ' sub-page')}
       style={{ '--shade': songShade(page === 'practice-live' || tab === 'live' ? state.activeLiveSongId : state.activeQuestSongId) } as React.CSSProperties}>
       <div className={'relative app-surface'+(selectedLog?' logging':'')}>
         <div className="studio-ambient" aria-hidden="true" />
@@ -632,6 +631,10 @@ function App() {
               </div>
               <nav className="desktop-nav" aria-label="メイン">{navItems}</nav>
               <div className="flex shrink-0 items-center">
+                {tab === 'courses' && growth?.admin && (
+                  <button className="app-action" title="スキル管理" aria-label="スキル管理"
+                    aria-pressed={admin} onClick={() => setAdmin(!admin)}><Settings2 size={19} /></button>
+                )}
                 {(studio || tab === 'live') && <button className={'app-action task-bell'+(taskRead?'':' unread')} title="通知"
                   aria-label={taskRead?'通知':'通知、未読あり'} onClick={()=>{
                     setState(prev=>({...prev,lastTaskSeen:taskId}));
@@ -705,32 +708,29 @@ function App() {
             />
           )}
 
-          {tabsForDock && <div className="studio">
-            <div className="tab-row">
-              <div className="tabs" role="tablist" aria-label={tab === 'quest' ? '練習' : '曲探し'}>
-                {tabsForDock.map(([key, label]) => (
-                  <button key={key} role="tab" id={'tab-' + key} aria-selected={page === key && !showAdmin}
+          {studio && <div className="studio">
+            {tab === 'quest' && <div className="tab-row">
+              <div className="tabs" role="tablist" aria-label="練習">
+                {practiceTabs.map(([key, label]) => (
+                  <button key={key} role="tab" id={'tab-' + key} aria-selected={page === key}
                     aria-controls={page === key ? 'studio-content' : undefined} onClick={() => openTab(key)}>
                     <span>{label}</span>
                   </button>
                 ))}
               </div>
-              {tab === 'courses' && growth?.admin && (
-                <button className="circle tool" title="スキル管理" aria-label="スキル管理"
-                  aria-pressed={admin} onClick={() => setAdmin(!admin)}><Settings2 size={18} /></button>
-              )}
-            </div>
+            </div>}
             {showAdmin && growth ? (
               <div className="growth">
                 <GrowthAdmin growth={growth} manage={async(action,payload)=>{await mutate('gq_manage',{action,payload});}} />
               </div>
-            ) : <div role="tabpanel" id="studio-content" aria-labelledby={'tab-' + page} key={page} className="enter">
+            ) : <div role={tab === 'quest' ? 'tabpanel' : undefined} id="studio-content"
+              aria-labelledby={tab === 'quest' ? 'tab-' + page : undefined} key={page} className="enter">
               {page === 'practice-live' && <LivePractice
                 {...practice} {...week} songs={SONGS} onSelect={selectConcert}
                 onManage={openDetail} onCreate={createAndManage}
                 onQuest={() => openTab('quest')} onLogLiveSession={logLiveSession}
               />}
-              {(page === 'quest' || page === 'etudes' || page === 'courses') && <QuestHub
+              {(page === 'quest' || page === 'etudes') && <QuestHub
                 key={hubKey}
                 {...hub}
                 {...practice}

@@ -5,7 +5,7 @@ import {
   appendSong, chooseQuest, removeQuest, reconcileTracks, calendarDay, dateKey, defaultPlan, emptyMeters, forgetPractice, latestMeters, lowestMeter, selectLive,
   pastLive, readinessPct, recordPractice, revisePlan, scheduledDays, setlist, songId,
 } from '../src/lib/challenge.ts';
-import { dockPage, initialNavigation, navigate, topTabs } from '../src/lib/navigation.ts';
+import { dockPage, initialNavigation, navigate, practiceTabs } from '../src/lib/navigation.ts';
 import { practiceWeek } from '../src/lib/practiceWeek.ts';
 
 const today = calendarDay('2026-12-28');
@@ -170,22 +170,16 @@ test('new selections use current assessments and preserve mixed setlist order', 
   assert.equal(appendSong(added, 1), added);
 });
 
-test('the five docks keep practice and discovery tabs independent', () => {
-  assert.deepEqual(topTabs.quest.map(([, label]) => label), ['ライブ', 'クエスト']);
-  assert.deepEqual(topTabs.courses.map(([, label]) => label), ['エチュード', '曲']);
+test('only the flag has tabs, and every music entry opens the same etude screen', () => {
+  assert.deepEqual(practiceTabs.map(([, label]) => label), ['ライブ', 'クエスト']);
   let nav = initialNavigation;
   assert.equal(dockPage(nav), 'practice-live');
-  assert.equal(dockPage(nav, 'courses'), 'etudes');
-  for (const dest of ['courses', 'quest', 'live', 'history', 'timeline']) {
+  for (const dest of ['quest', 'live', 'history', 'timeline', 'etudes']) {
     nav = navigate(nav, dest);
     assert.equal(dockPage(nav), dest);
+    assert.equal(dockPage(nav, 'courses'), 'etudes');
+    assert.equal(dockPage(nav, 'quest'), 'quest');
   }
-  assert.equal(dockPage(nav, 'quest'), 'quest');
-  assert.equal(dockPage(nav, 'courses'), 'courses');
-  nav = navigate(nav, 'etudes');
   assert.equal(nav.dock, 'courses');
-  assert.equal(dockPage(nav, 'quest'), 'quest');
-  nav = navigate(nav, 'practice-live');
-  assert.equal(nav.dock, 'quest');
-  assert.equal(dockPage(nav, 'courses'), 'etudes');
+  assert.equal(dockPage(navigate(nav, 'practice-live')), 'practice-live');
 });

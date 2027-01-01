@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { recommendations, type Mode, type Skill, type Growth } from '@/lib/growth';
 import { returnFromAppHistoryView } from '@/lib/appHistory';
 import type { Song, RootId } from '@/types';
-import { rootLabel } from '../../supabase/functions/_shared/genres';
-import type { MusicPage } from '@/lib/navigation';
-import { experienceEntries, meterTotal } from '@/lib/ability';
 import { Conditions, QuestTab, type QuestTabProps } from './QuestTab';
 import { CoursesTab } from './CoursesTab';
 import { Album, Difficulty, Heading, QueueButton, SongDetail, SongInfo, SongList, type SongActions } from './SongCard';
@@ -26,45 +23,22 @@ const modes: [Mode, string][] = [
 ];
 type Panel = 'lives' | 'create' | 'analysis' | 'options' | 'conditions' | 'tree' | 'list' | 'experience' | 'song' | 'skill';
 
-function Etudes({
-  growth,
-  songs,
-  actions,
-  focus,
-  root,
-  today,
-  clear,
-  analysis,
-  library,
-}: {
+function Recommendations({ growth, songs, actions, today, analysis, library, mode, selectMode }: {
   growth: Growth;
   songs: Song[];
   actions: SongActions;
-  focus?: Skill;
-  root?: RootId;
-  today:number;
-  clear: () => void;
+  today: number;
   analysis: () => void;
   library: () => void;
+  mode: Mode;
+  selectMode: (mode: Mode) => void;
 }) {
-  const [mode, setMode] = useState<Mode>('ステップアップ');
   const [limit, setLimit] = useState(8);
-  const [includeMine, setIncludeMine] = useState(false);
-  const mine = new Set([
-    ...experienceEntries(actions.state).map(e=>Number(e.songId)),
-    ...actions.state.sessions.map(s=>s.songNo),
-    ...actions.state.completedSongNos,
-  ]);
-  const personal = root || focus ? songs.filter(s=>{
-    const meters=actions.state.songMetersBySongId[s.id];
-    return !s.isEtude && (mine.has(s.No) || (meters && meterTotal(meters)>0)) &&
-      (!root || s.roots.includes(root)) && (!focus || s.skillIds.includes(focus.code));
-  }) : [];
-  const options = recommendations(growth, actions.state, songs, mode, focus?.code,false,false,root);
+  const options = recommendations(growth, actions.state, songs, mode);
   const pick = options[0];
   const live = actions.state.livePlans.some((p) => !pastLive(p,today) && (p.songNos.length || p.externalSongs.length));
   const select = (m: Mode) => {
-    setMode(m);
+    selectMode(m);
     setLimit(8);
   };
   return (
@@ -76,17 +50,6 @@ function Etudes({
           </button>
         ))}
       </div>
-      {(focus || root) && (
-        <div className="chips mb-4">
-          <button className="chip" onClick={()=>{setIncludeMine(false);clear();}}>
-            {root ? rootLabel(root) : focus?.name}
-            <X size={15} />
-          </button>
-          {personal.length>0 && <button className="chip" aria-pressed={includeMine} onClick={()=>setIncludeMine(!includeMine)}>
-            自分の記録曲も表示
-          </button>}
-        </div>
-      )}
       {pick ? (
         <div className="feature card" style={{ '--pick-shade': songShade(String(pick.song.No)) } as React.CSSProperties}>
           <button className="song" onClick={() => actions.onDetail(pick.song)}>
@@ -123,30 +86,25 @@ function Etudes({
           もっと見る
         </button>
       )}
-      {includeMine && personal.length>0 && <>
-        <Heading title="自分の記録曲" />
-        <SongList songs={personal} actions={actions} />
-      </>}
     </>
   );
 }
 
 export interface HubLaunch {
   startAnalysis?: boolean;
+  allSongs?: boolean;
   startRoot?: RootId;
   startDetail?: number;
   startSkill?: string;
 }
 
-export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | MusicPage }) {
+export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | 'etudes' }) {
   const { state, growth, songs, page, onTab } = props;
   const [panel, setPanel] = useState<Panel | null>(props.startAnalysis ? 'analysis' : props.startDetail ? 'song' : null);
   const [detailNo, setDetail] = useState(props.startDetail);
   const detail=songs.find(s=>s.No===detailNo);
-  const [root,setRoot]=useState(props.startRoot);
   const [skill, setSkill] = useState<Skill>();
-  const [focusCode, setFocusCode] = useState(props.startSkill);
-  const focus = growth?.skills.find(s => s.code === focusCode);
+  const [mode, setMode] = useState<Mode>('ステップアップ');
   const current = songs.find(s => String(s.No) === state.activeQuestSongId);
   const close = () => {
     setPanel(null);
@@ -154,7 +112,7 @@ export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | Mu
   };
   const openLibrary = () => {
     close();
-    onTab('courses');
+    onTab('etudes', { allSongs: true });
   };
   const pick = (song: Song) => {
     props.onQuest(song.No, (page === 'etudes' || panel === 'conditions') && song.isEtude ? 'エチュード' : '個人練');
@@ -163,7 +121,7 @@ export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | Mu
   };
   const actions: SongActions = {
     state,
-    chooseDestination: page === 'courses',
+    chooseDestination: page === 'etudes',
     onQueue: no => {
       const item = songs.find(s => s.No === no);
       if (item) pick(item);
@@ -195,7 +153,6 @@ export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | Mu
   };
   return (
     <div className="studio">
-      {page === 'courses' && <CoursesTab songs={songs} actions={actions} />}
       {page === 'quest' && (
         <QuestTab
           props={props}
@@ -206,22 +163,18 @@ export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | Mu
           skills={() => setPanel('analysis')}
         />
       )}
-      {page === 'etudes' && (growth ? (
-        <Etudes
-          growth={growth}
-          songs={songs}
-          actions={actions}
-          focus={focus}
-          today={props.today}
-          root={root}
-          clear={() => { setFocusCode(undefined); setRoot(undefined); }}
-          analysis={() => setPanel('analysis')}
-          library={openLibrary}
-        />
-      ) : <>
-        <p className="empty">スキルデータを待っています</p>
-        <SongList songs={recommendNextSongs(songs, state)} actions={actions} />
-      </>)}
+      {page === 'etudes' && (
+        <CoursesTab songs={songs} actions={actions} skills={growth?.skills ?? []}
+          startRoot={props.startRoot} startSkill={props.startSkill} allSongs={props.allSongs}>
+          {growth ? (
+            <Recommendations growth={growth} songs={songs} actions={actions} today={props.today}
+              analysis={() => setPanel('analysis')} library={openLibrary} mode={mode} selectMode={setMode} />
+          ) : <>
+            <p className="empty">スキルデータを待っています</p>
+            <SongList songs={recommendNextSongs(songs.filter(s => s.isEtude), state)} actions={actions} />
+          </>}
+        </CoursesTab>
+      )}
       {panel && (
         <PracticeSheet title={label[panel]} close={() => setPanel(null)}
           badge={panel === 'analysis' && <span className="beta">β</span>}
@@ -263,7 +216,7 @@ export function QuestHub(props: QuestTabProps & HubLaunch & { page: 'quest' | Mu
               <button className="action-pill" onClick={changeSong}>
                 エチュードから曲を選ぶ
               </button>
-              <button className="secondary" onClick={openLibrary}>曲ライブラリから追加</button>
+              <button className="secondary" onClick={openLibrary}>曲名で探す</button>
               {current && <button className="secondary" onClick={() => {
                 props.onRemoveQuest(current.No);
                 close();

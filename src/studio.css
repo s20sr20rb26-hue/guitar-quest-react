@@ -133,11 +133,9 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .listcard>.music,.studio .listcard>.skill:has(>.album):not(.track) {--indent:calc(var(--art-size) + var(--item-gap))}
 .studio .listcard>.skill:has(>.badge) {--indent:calc(var(--badge-size) + var(--item-gap))}
 .studio .listcard>.skill:has(>input:first-child) {--indent:calc(21px + var(--item-gap))}
-.studio .tab-row,.studio .library-search {margin-top:7px;margin-bottom:18px}
+.studio .tab-row {margin-top:7px;margin-bottom:18px}
 .studio .tab-row {display:flex;align-items:center;border-bottom:1px solid var(--line)}
 .studio .tabs {display:flex;flex:1;min-width:0}
-.studio .library-search {margin-top:0}
-.studio .library-search .search {flex:1;min-width:0;margin:0}
 .studio .tabs button {flex:1;display:grid;place-items:center;min-height:46px;font-size:.9375rem;color:#aaafb2;font-weight:550}
 .studio .tabs span {display:block;position:relative;padding:12px 2px}
 .studio .tabs button[aria-selected=true] {color:white;font-weight:700}
@@ -256,6 +254,34 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 .studio .search input:focus {outline:none}
 .studio .search:focus-within {border-color:#ffffff70}
 .studio .search input::placeholder {color:var(--muted);font-size:.875rem}
+.music-page.sub-page .app-header {margin-bottom:12px}
+.studio .library-search {margin-bottom:12px}
+.studio .library-search .search {flex:1;min-width:0;min-height:42px;gap:8px;margin:0;padding:0 10px 0 13px}
+.studio .library-search input {min-height:40px;min-width:0;width:100%}
+.library-search input::-webkit-search-cancel-button {-webkit-appearance:none}
+.studio .clear-search {display:grid;place-items:center;width:36px;height:40px;margin-right:-8px;flex:none}
+.studio .filter-toggle:has(.filter-dot) {background:#ffffff1c;box-shadow:inset 0 0 0 1px #ffffff30;color:white}
+.filter-dot {position:absolute;right:1px;top:0;width:6px;height:6px;border-radius:50%;background:white;box-shadow:0 0 0 2px var(--bg)}
+.studio .applied-filters {margin:-2px 0 10px}
+.studio .applied-filters .chip {gap:6px;min-height:32px;padding:6px 10px 6px 12px;font-size:.75rem}
+.studio .applied-filters svg {color:var(--muted)}
+.studio .no-matches .empty {padding:24px 0;font-size:.875rem}
+.studio .no-matches .register-track {font-weight:600}
+.studio .no-matches .new-track {padding-inline:0;grid-template-columns:minmax(0,1fr)}
+.studio .song-filters {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:6px 0 18px;font-size:.875rem;font-weight:600}
+.studio .song-filters fieldset {min-width:0}
+.studio .song-filters legend {margin-bottom:8px}
+.studio .song-filters .field {margin-top:7px;font-weight:400}
+.studio .song-filters input {width:19px;height:19px;accent-color:white}
+.studio .scope-options,.studio .level-options,.studio .filter-actions {display:grid;gap:6px;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.studio .level-options {grid-template-columns:repeat(4,minmax(0,1fr))}
+.studio :is(.scope-options,.level-options) .chip {padding-inline:4px;font-size:clamp(.75rem,3.5vw,.875rem)}
+.studio .song-filters .root-choices .chip {flex:0 auto}
+.studio .sheet-footer.filter-actions {border-top:1px solid var(--line);font-variant-numeric:tabular-nums;gap:10px}
+.studio .filter-actions button {padding-inline:5px;margin:0;font-size:.875rem}
+@media(max-width:389px) {
+  .music-page .app-toolbar:has([aria-label="スキル管理"]) .app-action {width:36px}
+}
 .studio .empty {text-align:center;padding:44px 0;color:var(--muted)}
 
 .studio .sheet {
@@ -311,8 +337,7 @@ body:has(.studio-dialog[open],.form-overlay){overflow:hidden}
 @media (max-height:805px) {
   .studio .cover {max-width:171px;margin-bottom:11px}
   .studio .hero-block {padding-top:0;padding-bottom:16px}
-  .studio .tab-row,.studio .library-search {margin:2px 0 14px}
-  .studio .library-search {margin-top:0}
+  .studio .tab-row {margin:2px 0 14px}
   .studio .artist {margin-bottom:8px}
   .studio .challenge+.section {margin-block:9px 4px}
   .studio .week {padding-top:13px}

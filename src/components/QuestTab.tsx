@@ -21,7 +21,7 @@ export interface QuestTabProps extends PracticeActions, WeekProps {
   onQuest: (songNo: number, origin: QuestOrigin) => void;
   onRemoveQuest: (songNo: number) => void;
   onExperience: (entries: ExperiencedSongEntry[]) => void;
-  onTab: (page: Page, launch?: { startSkill?: string }) => void;
+  onTab: (page: Page, launch?: { startSkill?: string; allSongs?: boolean }) => void;
 }
 
 export function Conditions({ props, pick }: { props: QuestTabProps; pick: (song: Song) => void }) {
@@ -115,7 +115,7 @@ export function QuestTab({ props, actions, options, skill, skills, etudes }: {
   const related = song ? [
     ...new Set([song.主スキル, song.習得スキル, song.必須スキル].join('・').split('・').filter(Boolean)),
   ] : [];
-  const library = () => props.onTab('courses');
+  const library = () => props.onTab('etudes', { allSongs: true });
   return (
     <>
       {current && song ? <>
@@ -129,7 +129,7 @@ export function QuestTab({ props, actions, options, skill, skills, etudes }: {
         <p className="card empty" role="status">登録した曲の読み込みを待っています</p>
       ) : <div className="card quest-empty">
         <button className="action-pill" onClick={etudes}>エチュードから曲を選ぶ</button>
-        <button className="secondary" onClick={library}>曲ライブラリから追加</button>
+        <button className="secondary" onClick={library}>曲名で探す</button>
       </div>}
       <PracticeWeek {...props} />
       {related.length > 0 && (
@@ -152,7 +152,7 @@ export function QuestTab({ props, actions, options, skill, skills, etudes }: {
       )}
       {queue.length > 0 && (
         <>
-          <Heading title="クエストリスト" action={{ label: '曲ライブラリを開く', icon: Music, onClick: library }} />
+          <Heading title="クエストリスト" action={{ label: '曲名で探す', icon: Music, onClick: library }} />
           <div className="card listcard">
             {queue.map(item => <button key={item.songNo} className="row skill quest-item"
               aria-pressed={item === current}

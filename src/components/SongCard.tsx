@@ -142,7 +142,7 @@ export function QueueButton({
 }) {
   const { state, onQueue } = actions;
   const added = state.quests.some(entry => entry.songNo === song.No);
-  const choose = actions.chooseDestination && !added;
+  const choose = actions.chooseDestination && !full && !added;
   const title = added ? 'クエストで練習する' : choose ? '追加先を選ぶ' : 'クエストに追加';
   return (
     <button
